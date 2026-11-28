@@ -6,7 +6,7 @@
 //
 // Options:
 //   --name "Display Name"   the name shown in the app (default: from the folder name)
-//   --flow <npm spec>       where to get FLOW from (default: github:nik190799/flow)
+//   --flow <npm spec>       where to get FLOW from (default: github:nik190799/flow#semver:^0.1.0, the newest 0.1.x release)
 //   --skip-install          only copy the files; run npm install, npm run keys and npm run build yourself
 import { cpSync, existsSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join, resolve, relative } from "node:path";
@@ -22,7 +22,7 @@ export async function create(argv) {
   const args = [...argv];
   const opt = (name) => { const i = args.indexOf(name); if (i < 0) return null; const v = args[i + 1]; args.splice(i, 2); return v; };
   const flag = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
-  const flowSpec = opt("--flow") ?? "github:nik190799/flow";
+  const flowSpec = opt("--flow") ?? "github:nik190799/flow#semver:^0.1.0";
   const display = opt("--name");
   const skip = flag("--skip-install");
   if (flag("--help") || flag("-h")) { console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).map((l) => l.slice(3)).join("\n")); return 0; }

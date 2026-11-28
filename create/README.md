@@ -29,6 +29,7 @@ You get a working app (a training-session app called by your folder's name) with
   a scratch copy so your files and keys are never touched.
 
 Options: `--name "Display Name"`, `--flow <npm spec>` (where FLOW comes from; default
-`github:nik190799/flow`), `--skip-install`.
+`github:nik190799/flow#semver:^0.1.0`, the newest 0.1.x release, pinned to an exact commit in the new
+app's lockfile), `--skip-install`.
 
 Needs Node 22 or later. Line 1 of `npm run bar` drives a real browser and needs Playwright.

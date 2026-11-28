@@ -4,6 +4,9 @@ All notable changes to FLOW. Versions follow [VERSIONING.md](VERSIONING.md): `0.
 
 ## [Unreleased]
 
+### Added
+- `create-flow-live` (in `create/`): start a new app on FLOW in one command, `npm create flow-live my-app` once published, or `npx github:nik190799/flow create my-app` (new `flow create` command). The app has a live dev loop (save, sign, swap in place with typed text kept), an owner-opened spot with example functions signed by a person and by an AI agent under a grant, numbered signed releases with rollback, and its own `npm run bar`. `npm run test:create` runs it end to end and a `create` CI job runs that.
+
 ## [0.1.0] - 2026-11-28
 
 First numbered release. Spec: FLOW 0.1. Tested with LLP at commit `d14ebf9`.
