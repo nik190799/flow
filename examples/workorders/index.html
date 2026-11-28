@@ -31,6 +31,24 @@
   table { width:100%; border-collapse:collapse; font-size:13px; } td, th { text-align:left; padding:5px 6px; border-top:1px solid var(--line); vertical-align:top; }
   th { color:var(--soft); font-weight:500; border-top:0; } code { font:12px ui-monospace, monospace; color:var(--soft); }
   .paused { color:var(--no); }
+  /* "What is this?" on every part of the app, drawn by FLOW's presenter (SPEC section 20.5). */
+  #app section { position:relative; }
+  .flow-about { position:absolute; top:-2px; right:0; display:flex; flex-direction:column; align-items:flex-end; z-index:2; }
+  .flow-about-button { font-size:11px; letter-spacing:.04em; padding:3px 9px; border-radius:999px; color:var(--soft); background:var(--bg); border-color:transparent; transition:background .15s, color .15s; }
+  .flow-about-button:hover, .flow-about-button[aria-expanded=true] { color:var(--accent); background:#e8f0fa; border-color:transparent; }
+  .flow-about-card { margin-top:6px; width:300px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; box-shadow:0 10px 30px rgba(22,32,42,.14); font-size:13px; animation:pop .16s ease-out; }
+  .flow-about-card p { margin:0 0 6px; color:var(--ink) !important; } .flow-about-card p:last-child { margin:0; color:var(--soft) !important; }
+  .flow-about-card span { display:inline-block; min-width:64px; color:var(--soft); font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  .flow-about-title { font-weight:600; font-size:14px; }
+  @keyframes pop { from { opacity:0; transform:translateY(-4px) scale(.98); } to { opacity:1; transform:none; } }
+  /* "My changes". */
+  .flow-changes { list-style:none; margin:0; padding:0; }
+  .flow-change { padding:10px 0; border-top:1px solid var(--line); } .flow-change:first-child { border-top:0; }
+  .flow-change p { margin:0; } .flow-change-title { font-weight:600; } .flow-change-sentence { color:var(--soft); font-size:13px; margin-top:2px !important; }
+  .flow-change-actions { display:flex; gap:6px; margin-top:8px; } .flow-change-actions button { font-size:12px; padding:4px 10px; }
+  .flow-paused .flow-change-sentence { color:var(--no); }
+  .flow-changes-sync, .flow-changes-empty { color:var(--soft); font-size:13px; margin:0 0 6px; }
+  .device { display:flex; gap:8px; flex-wrap:wrap; } .device button[aria-pressed=true] { background:#fff4e5; border-color:#d08a1e; color:#7a4a00; }
 </style>
 <body>
 <header><b>Work orders</b><span>A FLOW reference app. The company's app, a technician's own function, an AI agent's function, all on one device.</span></header>
@@ -52,13 +70,20 @@
       <button id="b-leak">Someone tries to add "Export my jobs"<small>It reads customer addresses and asks for the upload capability.</small></button>
       <button id="b-forged">A stranger pushes a release<small>Signed by a key the device was never told to trust.</small></button>
     </div>
+    <h2>My changes (Ana)</h2>
+    <div class="box" id="changes"></div>
+    <h2>On this device</h2>
+    <div class="box"><div class="device">
+      <button id="b-hold" aria-pressed="false">Store IT holds changes</button>
+      <button id="b-busy" aria-pressed="false">A checkout is in progress</button>
+    </div><p class="flow-changes-sync" id="device-say" style="margin-top:8px">While IT holds changes, releases are kept, not applied. While a checkout is in progress, a release waits so the screen doesn't change under it.</p></div>
     <h2>The device's record</h2>
     <div class="box"><table id="ledger"></table></div>
   </div>
 </main>
 <script type="module">
 import { FlowHost } from "/src/host.js";
-import { present } from "/src/present/dom.js";
+import { present, presentChanges } from "/src/present/dom.js";
 import { generateKey } from "/src/suites.js";
 import { keyringDoc, sealKeyring, sealRelease, sealFunction, sealGrant } from "/src/author.js";
 import { sha256hex } from "/src/bytes.js";
@@ -88,10 +113,11 @@ const companyRelease = (version, layer, signer = release) => sealRelease({
   directions: { side: { read: ["jobs."], caps: ["upload", "haptic"], egress: "public", max: 4, after: "main" } },
 }, [signer]);
 
-const host = await FlowHost.create({ keyring, capabilities: { upload: async () => {}, haptic: async () => {} } });
+const host = await FlowHost.create({ keyring, busyMaxMs: 15000, capabilities: { upload: async () => {}, haptic: async () => {} } });
 const names = new Map([[release.kid, "Company release key"], [agent.kid, "AI agent"], [stranger.kid, "Stranger"]]);
 const who = (kid) => names.get(kid) ?? host.people.get(kid)?.name ?? kid.slice(7, 15);
-present(host, document.getElementById("app"));
+present(host, document.getElementById("app"), { inspect: true });
+let changes = null;
 const page = host.onRender;
 host.onRender = (t) => { page(t); panels(); };
 
@@ -99,9 +125,11 @@ host.onRender = (t) => { page(t); panels(); };
 [["Replace intake filter", "Unit 4, Harbour St"], ["Boiler service", "12 Mill Lane"], ["Check pressure valve", "Dock 2"]].forEach(([title, site], i) => { host.kv.set(`jobs.${i}.title`, title); host.kv.set(`jobs.${i}.site`, site); host.kv.set(`jobs.${i}.done`, 0); });
 host.kv.set("jobs.n", 3);
 await host.apply(await companyRelease(1, H.app), fetchBlob);
-names.set(host.enrolPerson({ ...ana, name: "Ana" }), "Ana");
+const anaKid = host.enrolPerson({ ...ana, name: "Ana" });
+names.set(anaKid, "Ana");
+changes = presentChanges(host, document.getElementById("changes"), anaKid);
 
-const say = (r, yes) => { const el = document.getElementById("say"); el.className = r.ok ? "ok" : "no"; el.textContent = r.ok ? yes : `Refused on the device (${r.code}): ${r.reason}`; panels(); return r; };
+const say = (r, yes) => { const el = document.getElementById("say"); el.className = r.ok ? "ok" : "no"; el.textContent = r.ok ? yes : r.code === "held" ? `Kept on the device, not applied (held): ${r.reason}` : `Refused on the device (${r.code}): ${r.reason}`; panels(); return r; };
 const fn = (id, seq, layer, more = {}) => ({ app, direction: "side", id, seq, layer, ...more });
 let seq = 0, grant = null;
 const steps = {
@@ -116,6 +144,17 @@ const steps = {
   forged: async () => say(await host.apply(await companyRelease(host.version + 1, H.app_v2, stranger), fetchBlob), "Accepted."),
 };
 for (const [k, f] of Object.entries(steps)) document.getElementById(`b-${k}`).onclick = f;
+const toggle = (id, on) => document.getElementById(id).setAttribute("aria-pressed", String(on));
+document.getElementById("b-hold").onclick = async () => {
+  const r = await host.setHold(!host.hold, { by: "Store IT", fetchBlob });
+  toggle("b-hold", !!host.hold);
+  document.getElementById("device-say").textContent = host.hold ? "Changes are on hold. Try shipping release 2: it is kept, not applied. Ana can still undo." : r.release ? `Hold ended: the kept release ${r.release.ok ? "is now live" : "was refused (" + r.release.code + ")"}.` : "Hold ended.";
+  panels();
+};
+document.getElementById("b-busy").onclick = () => {
+  host.setBusy(!host.isBusy()); toggle("b-busy", host.isBusy());
+  document.getElementById("device-say").textContent = host.isBusy() ? "A checkout is in progress. A release shipped now waits until it ends (at most 15 s)." : "Checkout finished. Anything waiting goes ahead now.";
+};
 
 function panels() {
   const cell = (t, cls) => { const td = document.createElement("td"); if (cls) td.className = cls; td.append(t); return td; };
@@ -131,10 +170,11 @@ function panels() {
       cell(f.grant ? `Ana, through her grant to the AI agent` : who(f.person.kid)), cell(f.reads.join(", ") || "nothing"), cell(f.caps.join(", ") || "nothing"), cell(tools)));
   }
   running.replaceChildren(...rows);
-  const kinds = { release: (e) => `Company release ${e.version}`, function: (e) => `Function ${e.slot.split(".").pop()} installed (seq ${e.seq})`, undo: (e) => `Undo of ${e.slot.split(".").pop()}`, remove: (e) => `Removed ${e.slot.split(".").pop()}`, enrol: (e) => `${e.person.name} enrolled on this device`, paused: (e) => `${e.slot.split(".").pop()} paused`, resumed: (e) => `${e.slot.split(".").pop()} resumed`, revoke: () => "Grant revoked" };
+  const kinds = { release: (e) => `Company release ${e.version}`, function: (e) => `Function ${e.slot.split(".").pop()} installed (seq ${e.seq})`, undo: (e) => `Undo of ${e.slot.split(".").pop()}`, remove: (e) => `Removed ${e.slot.split(".").pop()}`, enrol: (e) => `${e.person.name} enrolled on this device`, paused: (e) => `${e.slot.split(".").pop()} paused`, resumed: (e) => `${e.slot.split(".").pop()} resumed`, revoke: () => "Grant revoked", hold: (e) => `${e.by} ${e.on ? "put changes on hold" : "ended the hold"}`, held: (e) => `Release ${e.version ?? ""} kept during the hold`, set: (e) => `${e.person?.name}'s devices list ${e.seq}` };
   const lrows = [head("Change", "Signed by", "Accountable")];
   for (const e of [...host.ledger].reverse().slice(0, 12)) lrows.push(row(cell(kinds[e.kind]?.(e) ?? e.kind), cell(e.signers ? who(e.signers[0]) : "on the device"), cell(e.kind === "release" ? "The company" : e.person?.name ?? "")));
   document.getElementById("ledger").replaceChildren(...lrows);
+  changes?.();
 }
 panels();
 window.__host = host; window.__ready = true;

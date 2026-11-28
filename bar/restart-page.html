@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><title>FLOW restart page</title>
+<script type="importmap">{ "imports": {
+  "live-layer-protocol/": "/node_modules/live-layer-protocol/",
+  "@noble/post-quantum/": "/node_modules/@noble/post-quantum/",
+  "@noble/hashes/": "/node_modules/@noble/hashes/",
+  "@noble/curves/": "/node_modules/@noble/curves/"
+} }</script>
+<body><div id="screen"></div>
+<script type="module">
+// A FLOW app in a browser tab that keeps its state in IndexedDB. The keys are handed in by the test
+// (window.__keys) so the same company and person exist on every load; nothing else survives a reload
+// except what the host wrote to storage.
+import { FlowHost } from "/src/host.js";
+import { indexedDbStorage } from "/src/storage.js";
+import { present } from "/src/present/dom.js";
+import { keyringDoc, sealKeyring, sealRelease, sealFunction } from "/src/author.js";
+import { sha256hex } from "/src/bytes.js";
+
+const K = window.__keys, app = "demo.tasks";
+const keyring = await sealKeyring(keyringDoc({ keyring: 1, app, spare: K.spare, roles: { root: [{ keys: [K.r1] }, { keys: [K.q1] }], release: [{ keys: [K.rel] }] } }), [K.r1, K.q1]);
+// Layers come over the network only when asked for; window.__offline makes every fetch fail.
+const fetchBlob = async (h) => {
+  if (window.__offline) return null;
+  for (const f of ["tasks.wasm", "streak.wasm"]) { const b = new Uint8Array(await (await fetch("/layers/" + f)).arrayBuffer()); if (sha256hex(b) === h) return b; }
+  return null;
+};
+const host = await FlowHost.create({ keyring, storage: indexedDbStorage("flow-bar"), saveDelayMs: 5 });
+present(host, document.getElementById("screen"));
+const hash = async (f) => sha256hex(new Uint8Array(await (await fetch("/layers/" + f)).arrayBuffer()));
+window.flow = {
+  restored: host.restored,
+  version: () => host.version,
+  async setup() {
+    await host.apply(await sealRelease({ app, manifest: { app, version: 1, layers: { main: await hash("tasks.wasm") }, order: ["main"], keys: { main: { own: ["tasks.", "draft", "migrated."] } }, caps: { main: ["haptic"] } },
+      data: { "tasks.": "personal", "draft": "personal" }, capabilities: { haptic: { egress: false } }, core: ["main"], directions: { panel: { read: ["tasks."], caps: [], after: "main" } } }, [K.rel]), fetchBlob);
+    host.enrolPerson({ ...K.ana, name: "Ana" });
+    return host.installFunction(await sealFunction({ app, direction: "panel", id: "streak", seq: 1, layer: await hash("streak.wasm"), reads: ["tasks."], intent: "My streak" }, K.ana), fetchBlob);
+  },
+  state: () => ({ version: host.version, functions: host.inspect().functions.map((f) => `${f.id} by ${f.person.name}`), ledger: host.ledger.map((e) => e.kind), text: document.getElementById("screen").textContent }),
+};
+window.__ready = true;
+</script></body>

@@ -27,6 +27,9 @@ The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119. "The host" is 
 15. Refusal codes
 16. Versions
 17. Not in FLOW 0.1
+18. Draft for 0.2: keeping state across a restart
+19. Draft for 0.2: a person's functions on all their devices
+20. Draft for 0.2: continuity on screen, busy, hold, and "what is this?"
 
 ## 1. Model
 
@@ -76,7 +79,7 @@ Payloads are UTF-8 JSON objects. A host MUST refuse (`malformed`) a payload that
 | `p256` | ECDSA, P-256, SHA-256 | 65-byte uncompressed point | 64 bytes, r ‖ s | no |
 | `slh-dsa-sha2-128s` | SLH-DSA (FIPS 205), pure mode, empty context | 32 bytes | 7,856 bytes | yes |
 
-A key's id is `kid = "sha256:" + hex(SHA-256(suite ‖ 0x00 ‖ public key bytes))`, so a kid names one key of one suite and can't be re-pointed. Signatures by kids the host doesn't hold, or in suites it doesn't implement, are ignored rather than fatal; whether they were needed is the policy's question (section 4).
+A key's id is `kid = "sha256:" + hex(SHA-256(suite ‖ 0x00 ‖ public key bytes))`, so a kid names one key of one suite and can't be re-pointed. Signatures by kids the host doesn't hold, in suites it doesn't implement, or that don't verify (a changed bit, wrong length, or a valid signature over other bytes), are ignored rather than fatal: they count as missing; whether they were needed is the policy's question (section 4).
 
 ## 4. Keyring
 
@@ -341,8 +344,8 @@ A host claims a spec version and one or more levels. Each level is proven by vec
 
 | Level | Covers | Vector sets (FLOW 0.1) |
 |---|---|---|
-| `verifier` | sections 2 to 5: envelope, suites, keyring, release verification | `capsule-a1` (41 checks) |
-| `device` | everything in `verifier`, plus sections 6 to 11: version numbers, WebAssembly 1.0, labels and directions, functions, undo, remove, resume, pausing, grants | `capsule-a1`, `functions-0.1` (81 checks) |
+| `verifier` | sections 2 to 5: envelope, suites, keyring, release verification | `capsule-a1`, `signatures-0.1` (62 checks) |
+| `device` | everything in `verifier`, plus sections 6 to 11: version numbers, WebAssembly 1.0, labels and directions, functions, undo, remove, resume, pausing, grants | `capsule-a1`, `signatures-0.1`, `functions-0.1` (143 checks) |
 
 Sections 12 and 13 are tested by the reference host's own tests (`test/present.mjs`, `test/offline.mjs`), not yet by shared vectors.
 
@@ -379,6 +382,8 @@ Sections 12 and 13 are tested by the reference host's own tests (`test/present.m
 | `would_leak` | code that could carry labelled data off the device above the allowed ceiling |
 | `needs_consent` | allowed by the company, but the person hasn't agreed |
 | `layer_failed` | code failed its health check or while running |
+| `held` | (draft 0.2, section 20.4) the installer has changes on hold on this device; a release is kept until the hold ends |
+| `storage` | (draft 0.2, section 18) the device's kept state can't be read or doesn't pass its checks; the host won't start on it |
 
 Codes from the LLP stage (section 6.3) pass through unchanged, in particular `blob` (a layer that can't be fetched or doesn't match its hash). Two conforming hosts MUST give the same code for the same input.
 
@@ -391,14 +396,115 @@ Codes from the LLP stage (section 6.3) pass through unchanged, in particular `bl
 
 ## 17. Not in FLOW 0.1
 
-- Paths B and C: a person's function going to everyone with the company's signature, or following a person to their other devices.
-- Keeping people, functions and the record across a restart of the host.
-- Cost budgets for functions, names for the company's keys in the record, more element kinds (lists, images, navigation).
+- Path B: a person's function going to everyone with the company's signature.
+- Keeping people, functions and the record across a restart, path C (a person's functions following them to their other devices), and step A2 (continuity on screen, the busy flag, the installer's hold, "what is this?" and "my changes"). They are drafted in sections 18 to 20 for FLOW 0.2 and built in the reference host, but are not part of 0.1 conformance and have no shared vectors yet.
+- Cost budgets for functions, names for the company's keys in the record, more element kinds (images, navigation; lists and sliders are drafted in section 20).
 - Following individual values through code (section 8.3 says what is checked instead).
 - Shared vectors for sections 12 and 13, and a second implementation of the `device` level.
+
+## 18. Draft for 0.2: keeping state across a restart
+
+A host that runs on a device that can be switched off SHOULD keep its state in storage, so that a restart loses nothing. When it does, these rules apply.
+
+### 18.1 What is kept
+
+The keyring documents accepted after the first (section 4.2), the running release document and when it was accepted, the people enrolled, every installed function with its whole undo history (each version's document, when it was accepted, the person's consent, and the function's data as it was just before that version), each function's pause state and whether it is for this device or for all of the person's devices (section 19), the replay counters of rule 7 (including those of removed functions), revoked grants and when they were revoked, each person's latest set (section 19), the record (section 10.3), the app's state, and the code of every layer the release or an undo history names.
+
+### 18.2 When it is kept
+
+- A change to what runs (a release, a keyring, installing, undoing, removing or resuming a function, a set) MUST be in storage before the host reports it as done.
+- A state change made by an action MUST be in storage before the host reports the action as done. Text typed into a field SHOULD be in storage within a short time (the reference host: 20 ms) even if no action follows.
+- Storage MUST be replaced atomically: after a power cut at any moment the host finds either the state before a change or the state after it, never a mix. The app's data and the functions' records are written as one unit, so a function's code and the format of its data always match.
+
+### 18.3 Starting again
+
+- Storage is not trusted for authority. On start the host MUST check every kept document again by its signatures, under the same rules as when it arrived: keyring updates in order from the keyring the host shipped with (an update the shipped keyring is already past is skipped), then the release, then each function version, each set. Layer code MUST match its hash.
+- Time limits are judged as at the moment the device first accepted the document (a release's `expires`, a grant's `notAfter`, a revocation that came later). A function accepted under a grant that has since expired comes back, as section 11 says; the expired grant still allows nothing new.
+- If anything kept fails a check, the host MUST NOT start on it and MUST NOT silently start empty. It reports `storage`. What to do then (restore a backup, reset the device) is the embedder's decision.
+- The host records the restart.
+
+### 18.4 What storage can still do
+
+Whoever can write the device's storage can roll it back to an older copy, delete it, or enrol a person (enrolment is a local act, section 10.4). Storage can't add a company release, a keyring, or a function that wasn't signed. Resisting a rollback of the device's own storage needs a hardware counter and is outside this draft.
+
+## 19. Draft for 0.2: a person's functions on all their devices
+
+Change path C. The person chooses "my devices" for a function; it then appears on each of their devices where they are enrolled, through a backend that stores and relays but can't sign.
+
+### 19.1 The set
+
+Envelope type `flow/set`, signed by one person. Payload:
+
+```json
+{ "app": "example.workorders", "person": { "suite": "p256", "pub": "<base64url>" }, "seq": 7,
+  "functions": [ "<flow/function envelope>", "<flow/function envelope>" ] }
+```
+
+- `functions` lists, as whole function envelopes (section 9.1), every function that should be on all of the person's devices, at most 256. Each is signed by the person or by an agent under the person's grant, exactly as for a local install.
+- `person` is the key that signs the set; its kid MUST be the signer's.
+- `seq` rises with every new set from that person.
+
+### 19.2 On the device
+
+The host MUST refuse a set unless it is signed by a person enrolled on the device (`untrusted`), is for the device's app (`wrong_app`), and its `seq` is higher than the last set the device accepted from that person (`stale`). Then it keeps the set and, for each function in it:
+
+1. The function is checked exactly as a local install (section 9.1, rules 1 to 8). A function signed for another person is skipped with `untrusted`.
+2. If the device already accepted this `seq` or a higher one for that direction and id, nothing changes. This includes a version the person undid or removed on this device alone: that stays until a newer version arrives.
+3. If the function's code, reads and capabilities equal the version this device ran just before the current one, the device undoes the current version (section 10.1, data included) and records the newer `seq`. This is how an undo made on another device reaches this one.
+4. Otherwise it is installed. Consent (rule 6) is asked on this device; until the person agrees here, the function waits. A function for a direction this device's release doesn't open, or that doesn't fit it, waits too, and is tried again on every later release.
+
+A function from an earlier set of that person that is no longer listed is removed, with its data. Functions the person installed for this device only are never touched by a set.
+
+Each device keeps its own data for a function; a set carries code, not data.
+
+### 19.3 The backend
+
+A relay stores each person's latest set and the layers by hash and passes them on. It MUST NOT hold a key any device trusts. Because every check happens on the device, a relay can't add, change or widen a function, can't move a device to an older set, and can't put one person's functions on a device where that person isn't enrolled. It can withhold: a device knows only the sets it was given. The host SHOULD show, in the person's list of changes, the `seq` and time of the latest set it holds, so a person can see that a device is behind.
+
+The reference relay (`src/relay.js`) offers `PUT`/`GET /v1/<app>/sets/<kid>` (with a long poll, `?after=<seq>&wait=<seconds>`) and `PUT`/`GET /v1/blobs/<sha256>`. The HTTP interface is not normative.
+
+### 19.4 Refusal codes
+
+`storage` (section 18.3) is added. Sets use the existing codes.
+
+## 20. Draft for 0.2: continuity on screen, busy, hold, and "what is this?"
+
+### 20.1 Element identity
+
+Any element MAY carry the attribute `key`, a string. Among its siblings, an element's identity is its kind plus its `key`; without a `key` it is its kind plus what it is bound to or does (`bind` for a field or slider, `id` for a button or switch), and its place. A presenter that draws a screen MUST keep an element with the same identity as the same on-screen control across renders, also when siblings are added or removed around it, so that focus, caret, scroll position and a drag in progress survive a swap. A layer that draws a long or changing list SHOULD key its items.
+
+### 20.2 Two more element kinds
+
+| Kind | Role | Name | State and action |
+|---|---|---|---|
+| `list` | list | attribute `label` | its children, in order, each one item; a presenter that draws a screen keeps its scroll position |
+| `slider` | slider | attribute `label` | value: the number in the state key `bind`, from `min` (default 0) to `max` (default 100) in steps of `step` (default 1) |
+
+- A slider writes its value the way a text field does (section 12): only to a key its slot owns, shown from the host's live value. While the person is dragging it, the presenter MUST NOT move it to the stored value.
+- An agent's tool for a slider sets one number inside the range, and nothing else.
+- On an 0.1 host both kinds fall under the tolerance rule: their contents still show.
+
+### 20.3 Busy
+
+A release MAY name a state key in `busy`. It MUST be under a prefix one of its `core` slots owns (`malformed` otherwise). While that key holds a value other than empty, `0` or absent, or while the software around the host says so, the app is **busy**: a release and a person's set (section 19) wait to be applied, so nothing swaps in the middle of a transaction. The person's own acts on the device (installing, undoing or removing a function) don't wait. The wait is capped (the reference host: 30 seconds), after which the change goes ahead. A release whose payload says `"urgent": true` doesn't wait; the claim is read before verification only to decide whether to wait, and the release is verified in full either way.
+
+### 20.4 The installer's hold
+
+Whoever set the device up and answers for it (for example a store's IT team) has a local switch: **hold**. While it is on, a release that passes verification is kept and not applied (`held`), a person's set is kept and not carried out, and a new function is refused with `held`; undo and remove still work. Turning the hold off applies the kept release and then the kept sets, each checked again in full; or the installer drops what was kept. The hold is recorded, survives a restart, and can't add, remove or change any trust.
+
+### 20.5 "What is this?" and "my changes"
+
+- For any part of the screen, the host MUST be able to say in plain words what it is and under whose name it runs: for the company's part, the release and the keys that signed it; for a function, its stated intent, the person who answers for it (and the agent's grant if any), its version, whether it is for this device or all of the person's devices, its state, and what it may read and use.
+- For each person, the host MUST be able to list everything they changed on the device, with one plain sentence each about its state here, and with undo and remove, and say which of their sets it holds (section 19.3).
+- A screen presenter SHOULD offer both without the app's author doing anything. The reference presenter does: `present(host, root, { inspect: true })` and `presentChanges(host, root, person)`.
+
+### 20.6 Refusal codes
+
+`held` (section 20.4) is added.
 
 ## Change history
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-28 | First numbered version. Merges revisions A1 (envelope, suites, keyring, release, tolerance, WebAssembly 1.0, offline install) and B1 (labels, capabilities, directions, functions, grants, undo, elements) into one text; writes down the company's version rules (6.2) from the reference host; adds conformance levels, the `functions-0.1` vector set and spec versioning. |
+| 0.1 | 2026-11-28 | Coverage, no rule changed: new frozen set `signatures-0.1` (20 vectors) in both levels. No earlier set presented a known key's signature that doesn't verify, so a host whose check always said "valid" passed. Section 3 now says such a signature counts as missing. |

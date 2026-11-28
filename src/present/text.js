@@ -7,5 +7,7 @@ export function asText(tree, value = () => "") {
     : m.role === "text" ? m.name
     : m.role === "textbox" ? `<${value(m.field) || m.name}>`
     : m.role === "button" ? `[ ${m.name} ]`
+    : m.role === "list" ? `${m.name || "List"} (${m.count} ${m.count === 1 ? "item" : "items"}):`
+    : m.role === "slider" ? `${m.name}: ${value(m.field) || m.min} (${m.min} to ${m.max})`
     : `${m.on ? "[x]" : "[ ]"} ${m.name}`).join("\n");
 }

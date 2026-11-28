@@ -1,0 +1,22 @@
+{
+  "01-trust-p256-bit-flipped.json": "da805d30a47312e8a601b8084ef8a975b784beca79d19c33eedcc094b749eaef",
+  "02-trust-p256-first-byte.json": "770fed50ce62e0574b3fa28fe985bb67927172bfab6c2aeef360200ad75ebc63",
+  "03-trust-p256-last-byte.json": "debfce5f8d4a1b4b620ec03784b6a79ffa80cfdc11d4df8974b8b63cf01b276a",
+  "04-trust-slh-bit-flipped.json": "14bfd1e8ffbecfd0464be5fc2e9166ae4d15cb07b61019beae212ec4212d9186",
+  "05-trust-slh-last-byte.json": "c8c6524b6cf66200c65b88920243e0d8a6b59e8871c7bcdf37e70239540602c7",
+  "06-trust-p256-zeroed.json": "8d006b9b35668769f7078e4058f081579eeb02b67e726e5dd341c44ada696979",
+  "07-trust-p256-truncated.json": "9a5d95f5c3862c9afa54ffe06f817bf3504123ba354f098f3f0b430d6b1016fb",
+  "08-trust-slh-truncated.json": "d6b4d4f1aefff5a938e9271bf71c52dfc7a0d73aa2ce599dbf58b8fdd10fa96d",
+  "09-trust-borrowed-signature.json": "574fbe8ebbea795bb1efa05c313f9491aa57b21fda6f6aaef93784ddfc9375a7",
+  "10-trust-bad-signature-not-needed.json": "8fe04fbc8621aa6ece01e87fe7fef61dfb57c4618719b111936b91bdc4cf96d8",
+  "11-release-p256-bit-flipped.json": "9dcaea488b0ac8775fc284da350bdb1e22b01ac136ddf5b3043691367bf946a5",
+  "12-release-slh-bit-flipped.json": "276a44c77f0985cd5314abaa087a52c5d3e85bad7bb28b76f9525643315f5408",
+  "13-release-both-flipped.json": "82897da3ef307c8070bcfe7c9c9fbe2a937af3dd504da3898883084b77d5ca93",
+  "14-release-borrowed-signature.json": "20ea3a33eee2c77c0fc7c597635eae28881749569e5a5dbb2ba561d3bdb35f4c",
+  "15-release-ok-control.json": "8978736312922505aa8c0d4fcb500e142e07f27dbbefb36ec836275eb99def2b",
+  "16-rotate-p256-bit-flipped.json": "3cb0498b0cf345021485e9d2809e245c04c32206b224d474a1d98aff810e2a9c",
+  "17-rotate-slh-bit-flipped.json": "ff59ba2cd581515ae34ecc434ba0d1d7bbf259db1d64e1c1136e86af332d1ed1",
+  "18-rotate-borrowed-signature.json": "8b5588992803e4cc459f76d92b4b312930ac7f77a9fb92037fbe055e3bd1ab0f",
+  "19-rotate-new-root-bit-flipped.json": "b0804515678ebb0f7cf679f080278746774f2924b33064bb9151b04a2aa78a27",
+  "20-rotate-new-policy-needs-good-signature.json": "69fddfc781c9325aa3ab1883d9a042c4b4b9b1503b1a615241912e6cfbda5f62"
+}

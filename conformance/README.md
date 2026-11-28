@@ -8,10 +8,11 @@ Language-neutral JSON vectors that any FLOW host can run to prove it matches [SP
 |---|---|
 | `LEVELS.json` | The spec version (0.1), the levels a host may claim, and the vector sets of each level |
 | `capsule-a1/` | Frozen. 40 verifier vectors: envelope, suites, keyring, release |
+| `signatures-0.1/` | Frozen. 20 verifier vectors: signatures by known keys that don't verify (a flipped bit, a truncated or zeroed signature, a valid signature over other bytes), in both suites, on keyrings and releases |
 | `functions-0.1/` | Frozen. 80 device vectors, and the layers they use in `blobs/<sha256>.wasm` |
 | `runner.mjs`, `run-js.mjs` | The JavaScript runner (`npm run conformance`) |
 | `../go/cmd/flow-conformance` | The Go runner (`npm run test:go`) |
-| `gen.mjs`, `gen-functions.mjs` | The generators. Without `--freeze` they write scratch sets (`vectors/`, `scratch-functions/`) that are not committed |
+| `gen.mjs`, `gen-signatures.mjs`, `gen-functions.mjs` | The generators. Without `--freeze` they write scratch sets (`vectors/`, `scratch-signatures/`, `scratch-functions/`) that are not committed |
 
 A frozen set has a `LOCK.json` with the SHA-256 of every file in it. A frozen set never changes; new behaviour gets a new set, and every later spec version still passes the old ones.
 

@@ -4,11 +4,18 @@
   "levels": {
     "verifier": {
       "about": "Envelope, signature suites, keyring and release verification (SPEC.md sections 2 to 6.1). Enough for a tool, a server or a gateway that checks FLOW documents without running an app.",
-      "sets": ["capsule-a1"]
+      "sets": [
+        "capsule-a1",
+        "signatures-0.1"
+      ]
     },
     "device": {
       "about": "A whole FLOW device: everything in verifier, plus the company's version numbers, WebAssembly 1.0, data labels, directions, people's functions, undo and remove, pausing, and grants (SPEC.md sections 6 to 11).",
-      "sets": ["capsule-a1", "functions-0.1"]
+      "sets": [
+        "capsule-a1",
+        "signatures-0.1",
+        "functions-0.1"
+      ]
     }
   }
 }
