@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FLOW dev · live device</title>
+<meta name="color-scheme" content="dark">
+<script type="importmap">{ "imports": {
+  "flow-architecture/": "/node_modules/flow-architecture/",
+  "live-layer-protocol/": "/node_modules/live-layer-protocol/",
+  "@noble/post-quantum/": "/node_modules/@noble/post-quantum/",
+  "@noble/hashes/": "/node_modules/@noble/hashes/",
+  "@noble/curves/": "/node_modules/@noble/curves/"
+} }</script>
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<div class="aura" aria-hidden="true"></div>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><b id="app-name">App</b><span class="on">on FLOW</span></div>
+  <div class="status" id="status"><i></i><span>Connecting…</span></div>
+</header>
+
+<main class="stage">
+  <section class="device-col">
+    <div class="phone" id="phone">
+      <div class="bezel">
+        <div class="statusbar"><span id="clock">9:41</span><span class="island" aria-hidden="true"></span><span class="sig" aria-hidden="true">▮▮▮ ◔</span></div>
+        <div class="screen" id="screen"><div id="app" class="app" aria-live="polite"></div><div class="sweep" aria-hidden="true"></div></div>
+        <div class="toasts" id="toasts" role="status"></div>
+      </div>
+    </div>
+    <p class="under" id="under">Starting the device…</p>
+  </section>
+
+  <section class="console">
+   <div class="stack">
+    <article class="panel releases">
+      <header><h2>Releases</h2><span class="hint">Save <code>core/app.ts</code> to ship the next one</span></header>
+      <ol id="releases" class="timeline"></ol>
+    </article>
+
+    <article class="panel attacks">
+      <header><h2>Try to break it</h2><span class="hint">The device has the last word</span></header>
+      <div class="attack-list">
+        <button class="attack" id="atk-forged"><b>A stranger pushes a release</b><span>Signed by a key this device was never told to trust.</span></button>
+        <button class="attack" id="atk-replay"><b>Someone replays an old release</b><span>A genuine release 1, sent again after newer ones.</span></button>
+        <button class="attack" id="atk-swap"><b>The server swaps the code file</b><span>A genuine new release, but the layer bytes are not the ones it signed.</span></button>
+      </div>
+      <p class="verdict" id="verdict"></p>
+    </article>
+
+    <article class="panel surfaces">
+      <header><h2>One app, many surfaces</h2>
+        <div class="seg" role="tablist" id="seg"><button data-s="text" aria-selected="true">Terminal</button><button data-s="speech">Voice</button><button data-s="tools">Agent tools</button></div>
+      </header>
+      <pre id="surface"></pre>
+    </article>
+
+   </div>
+   <div class="stack">
+    <article class="panel spots">
+      <header><h2>Open spots</h2><span class="hint">Where people's own functions may run</span></header>
+      <div id="spots"></div>
+    </article>
+
+    <article class="panel ledger">
+      <header><h2>Device record</h2><span class="hint">Every change, who signed it, who answers for it</span></header>
+      <ol id="ledger"></ol>
+    </article>
+   </div>
+  </section>
+</main>
+<script type="module" src="/web/device.js"></script>
+</body>
+</html>

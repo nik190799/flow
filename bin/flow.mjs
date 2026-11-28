@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // flow: a small command-line tool for FLOW documents.
 //
+//   flow create <dir> [--name "Display Name"]      start a new app on FLOW (same as npm create flow-live)
 //   flow keygen <suite> <out.json>                 make a key (p256 or slh-dsa-sha2-128s); keep the file secret
 //   flow seal <type> <payload.json> <key.json>...  sign a payload into an envelope (stdout)
 //   flow cosign <env.json> <key.json>...           add signatures to an envelope (stdout)
@@ -18,6 +19,11 @@ const out = (v) => process.stdout.write(JSON.stringify(v, null, 2) + "\n");
 const textOf = (n) => !n ? "" : n.k === "text" ? n.t : (n.c || []).map(textOf).join(" ");
 
 switch (cmd) {
+  case "create": {
+    const { create } = await import("../create/index.mjs");
+    process.exitCode = await create(args);
+    break;
+  }
   case "keygen": {
     const [suite, file] = args;
     const k = await generateKey(suite);

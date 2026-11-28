@@ -1,0 +1,22 @@
+{
+  "name": "__PKG_NAME__",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "releases": "node scripts/releases.mjs",
+    "rollback": "node scripts/rollback.mjs",
+    "bundle": "node scripts/bundle.mjs",
+    "keys": "node scripts/keys.mjs",
+    "bar": "node scripts/bar.mjs"
+  },
+  "dependencies": {
+    "flow-architecture": "__FLOW_SPEC__"
+  },
+  "devDependencies": {
+    "assemblyscript": "^0.28.20"
+  }
+}

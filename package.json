@@ -13,6 +13,7 @@
     "test:go": "cd go && go vet ./... && go test ./... && go run ./cmd/flow-conformance ../conformance",
     "conformance:gen": "node conformance/gen.mjs",
     "bar": "node bar/run.mjs",
+    "test:create": "node test/create.mjs",
     "figures": "node docs/figures/build.mjs",
     "example": "node examples/workorders/serve.mjs",
     "example:test": "node examples/workorders/test.mjs"

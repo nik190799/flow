@@ -68,6 +68,15 @@ What the device checks, in the order it checks it, before any of a function's co
 
 Then the layer is fetched, checked by hash, checked against WebAssembly 1.0, and health-checked on real state like any LLP layer.
 
+## Start your own app
+
+```sh
+npx github:nik190799/flow create my-app     # from npm, once published: npm create flow-live my-app
+cd my-app && npm run dev
+```
+
+One command gives you a working app with a live dev loop (save `core/app.ts` and the open app swaps to the newly signed release in about two seconds, keeping what the person typed), a spot opened for people's own functions, example functions signed by a person and by an AI agent under a grant, numbered releases with rollback, and `npm run bar`, which runs the seven checks below against your app. See [`create/`](create/).
+
 ## Try it
 
 Node 22 or later. Go 1.25 for the second verifier.
