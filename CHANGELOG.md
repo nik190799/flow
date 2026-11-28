@@ -4,6 +4,11 @@ All notable changes to FLOW. Versions follow [VERSIONING.md](VERSIONING.md): `0.
 
 ## [Unreleased]
 
+### Added
+- Restart-safe storage (draft for FLOW 0.2, SPEC.md section 18). `FlowHost.create({ storage })` keeps trust, the release, people, functions with their undo history, replay counters, grants, sets, the record, the app's state and layer code. Every kept document is checked by its signatures again on start; a state file that doesn't check out stops the host with `storage`. Storage for a directory (`src/storage-node.js`, atomic replace with fsync), IndexedDB and memory (`src/storage.js`).
+- A person's functions on all their devices, change path C (draft for FLOW 0.2, SPEC.md section 19): the signed `flow/set` document, `host.syncSet()`, `host.resync()`, undo and remove that reach every device, a reference relay (`src/relay.js`, `npm run relay`) and `followPerson()` to follow a person's set with a long poll.
+- Tests: `test/restart.mjs`, `test/sync.mjs`, and `test/crash.mjs`, which kills a running host with SIGKILL at random moments and checks nothing it reported as saved is lost (`npm run test:crash` for 40 rounds).
+
 ## [0.1.0] - 2026-11-28
 
 First numbered release. Spec: FLOW 0.1. Tested with LLP at commit `d14ebf9`.

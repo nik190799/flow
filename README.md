@@ -125,7 +125,7 @@ FLOW is defined by nine rules that later revisions keep. This is where the code 
 
 | # | Rule | Status |
 |---|---|---|
-| 1 | Data belongs to the device, not to code. Swapping code can't lose it. | Built, in memory. Keeping it across a host restart is not built yet. |
+| 1 | Data belongs to the device, not to code. Swapping code can't lose it. | Built, and kept across a restart (draft for 0.2, SPEC section 18). A host killed at random moments comes back with nothing it reported as saved missing. |
 | 2 | Nothing runs unsigned, and every signature leads back to an accountable person or company. An AI agent acts only under a person's grant. | Built (A1 keyring, B1 functions and grants) |
 | 3 | The device decides whether a change runs. | Built. Holds for an installed host; a host that is itself a web page is only as trustworthy as whoever serves the page. |
 | 4 | Code can always go back to the last version that fits the data. | Built: undo restores code and data across a change of data format. Naming effects that can't be undone (such as a payment) beforehand is not built. |
@@ -202,6 +202,9 @@ The spec grew in two design revisions, now merged into SPEC.md.
 | A person's function installs in an open direction without touching the company's code; fences, labels, grants, undo across a data-format change, pausing (51 checks) | `test/functions.mjs` |
 | Element meanings and the text, speech and agent presenters | `test/present.mjs` |
 | The diagrams match a real run: the company's code isn't restarted, the leaking function is refused before its code is fetched, functions survive a release | `docs/figures/build.mjs --check` |
+| Everything comes back after a restart, with no network; the disk can't add a release, a keyring or a function (30 checks) | `test/restart.mjs` |
+| A host killed with SIGKILL at random moments starts again every time, with nothing it reported as saved missing | `test/crash.mjs` (`npm run test:crash` for 40 rounds) |
+| A person's functions follow them to their other devices through a relay that can't sign; undo and remove reach every device; a hostile relay can't edit, forge or roll back a set (21 checks) | `test/sync.mjs` |
 | The reference app, driven in Chromium | `npm run example:test` |
 | The WebAssembly 1.0 check agrees with wabt (with every post-1.0 switch off) where wabt enforces the switch | `test/wasm1.mjs` |
 
@@ -224,8 +227,8 @@ Each line's limits are printed with its result. The main ones: line 3 holds for 
 ## Known limits
 
 - **The `device` level has one implementation.** The JavaScript host passes all FLOW 0.1 vectors; the Go host passes the `verifier` level only.
-- **Nothing is kept across a restart.** People, functions, grants and the record live in memory.
-- **A person's functions stay on the device they were installed on** (path C is designed, not built).
+- **Restart-safe storage and path C are drafts for FLOW 0.2** (SPEC sections 18 and 19): built and tested in the JavaScript host, no shared vectors yet. The whole state file is rewritten on each save, which is fine for app state in the megabytes, not for large databases. Whoever can write the device's storage can roll it back to an older copy.
+- **A relay can withhold a person's set.** A device knows only what it was given. Each device keeps its own data for a function; a set carries code, not data.
 - **The flow rule is declared, not traced.** See SPEC section 8.3.
 - **Small element set:** text, headings, fields, buttons, switches, groups.
 - **The Go side is a verifier only.** It isn't wired into LLP's Go host yet. The JS side is wired into LLP's JS host through a bridge: FlowHost checks the FLOW signatures, then signs the manifest with a key that exists only in that process, so LLP's own fail-closed signature check stays on.

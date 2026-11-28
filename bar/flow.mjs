@@ -5,6 +5,9 @@ import { FlowHost, generateKey, asText, asSpeech, items } from "../src/index.js"
 import { keyringDoc, sealKeyring, sealRelease, sealFunction, sealGrant } from "../src/author.js";
 import { sha256hex } from "../src/bytes.js";
 import { runFlowBrowser } from "./flow-browser.mjs";
+import { runRestartBrowser } from "./restart-browser.mjs";
+import { memoryStorage, sealSet, publishSet, followPerson } from "../src/index.js";
+import { startRelay } from "../src/relay.js";
 
 const read = (rel) => new Uint8Array(readFileSync(new URL(rel, import.meta.url)));
 const L = { tasks: read("../layers/tasks.wasm"), v2: read("../layers/tasks_v2.wasm"), snoop: read("../layers/snoop.wasm"), leak: read("../layers/leak.wasm"),
@@ -74,6 +77,23 @@ export async function runFlow() {
     const paused = closed.ok && closed.paused[0]?.code === "not_open" && !a.llp.slots.has("fn.panel.streak") && a.kv.get("fn/panel/streak/count") === 1;
     const reopened = await a.apply(await open(4, H.v2), fetchBlob);
     const back = reopened.ok && /Cheers: 1/.test(screens.ana);
+    // Path C: Ana's laptop follows her set on a relay that stores and passes on, but can't sign.
+    const relay = await startRelay();
+    const laptop = await dev("laptop");
+    await laptop.apply(await open(2, H.v2), fetchBlob); await laptop.apply(await open(3, H.v2), fetchBlob); await laptop.apply(await open(4, H.v2), fetchBlob);
+    laptop.enrolPerson({ ...person, name: "Ana" });
+    const anaKid = [...a.people].find(([, p]) => p.name === "Ana")[0];
+    const follow = followPerson(laptop, { relay: relay.url, person: anaKid, waitS: 5 });
+    const t0 = Date.now();
+    await publishSet(relay.url, await sealSet({ app, seq: 1, functions: a.functionsOf(anaKid).map((f) => f.env) }, person), [L.streak]);
+    while (!laptop.functions.has("fn.panel.streak") && Date.now() - t0 < 5000) await new Promise((s) => setTimeout(s, 5));
+    const followMs = Date.now() - t0;
+    const onLaptop = laptop.functions.has("fn.panel.streak") && /My streak/.test(screens.laptop) && laptop.inspect().functions[0]?.scope === "my devices";
+    const forgedSet = await laptop.syncSet(await sealSet({ app, seq: 2, functions: [] }, ben), fetchBlob);
+    await publishSet(relay.url, await sealSet({ app, seq: 2, functions: [] }, person));
+    while (laptop.functions.size && Date.now() - t0 < 8000) await new Promise((s) => setTimeout(s, 5));
+    const removedEverywhere = !laptop.functions.size;
+    follow.stop(); laptop.close(); await relay.close();
     a.close(); b.close();
     const c = [
       { name: "the company declares where functions may go", ok: mine.ok && !elsewhere.ok && elsewhere.code === "not_open" },
@@ -83,8 +103,10 @@ export async function runFlow() {
       { name: "a company update reaches both, and the person's function carries on untouched with its data", ok: untouched },
       { name: "the company can close the spot (function paused, data kept) and reopen it (function back)", ok: paused && back },
       { name: "the same in a real browser, while the person is typing", ok: B.mine?.ok === true && /My streak/.test(B.withMine?.text ?? "") && B.withMine?.draft === "Buy milk today" && B.withMine?.focused === true },
+      { name: "Ana's function follows her to her laptop through a relay that can't sign, and leaves it when she takes it off her devices", ok: onLaptop && removedEverywhere },
+      { name: "a set signed by anyone else is refused by the laptop, whatever the relay passes on", ok: !forgedSet.ok && forgedSet.code === "untrusted" },
     ];
-    line(2, c.every((x) => x.ok) ? "pass" : "fail", `The company's release opens a spot called "panel" and says what a function there may read and use. Ana's device accepted a function signed by Ana's own key (${mine.ms} ms, company code not restarted); Ben's device, on the same release, shows the plain app, and refuses Ana's function (${onBen.code}). A company update reached both devices and Ana's function kept running. It stays the company's app: a function for a spot the company didn't open is refused (${elsewhere.code}), and when the company closed the spot the function was paused with its data kept, then came back when the spot reopened. Limit: a person's functions live on the device they were installed on; carrying them to the person's other devices is not built.`, c);
+    line(2, c.every((x) => x.ok) ? "pass" : "fail", `The company's release opens a spot called "panel" and says what a function there may read and use. Ana's device accepted a function signed by Ana's own key (${mine.ms} ms, company code not restarted); Ben's device, on the same release, shows the plain app, and refuses Ana's function (${onBen.code}). A company update reached both devices and Ana's function kept running. It stays the company's app: a function for a spot the company didn't open is refused (${elsewhere.code}), and when the company closed the spot the function was paused with its data kept, then came back when the spot reopened. Ana's function also followed her to her laptop through a relay, in ${followMs} ms from publishing, signed only by her (a set signed by Ben was refused: ${forgedSet.code}), and left the laptop when she took it off her devices. Limit: the relay can withhold a set; the device can't know what it wasn't given. Each device keeps its own data for the function.`, c);
   }
 
   // 3. The device has the last word
@@ -149,6 +171,20 @@ export async function runFlow() {
     now += 601_000;
     const late = await dev.installFunction(await sealFunction(fn("helper", 2, H.crash), agent, grant), fetchBlob);
     dev.close();
+    // The record and everything else survive a restart: in Node with storage, and in a real browser tab with IndexedDB.
+    const disk = memoryStorage();
+    let d1 = await mk({ storage: disk });
+    await d1.apply(await open(1), fetchBlob); d1.enrolPerson({ ...person, name: "Ana" });
+    await d1.installFunction(await sealFunction(fn("streak", 1, H.streak, { reads: ["tasks."] }), person), fetchBlob);
+    await d1.installFunction(await sealFunction(fn("streak", 2, H.streak2), person), fetchBlob);
+    const kinds = d1.ledger.map((e) => e.kind).join();
+    d1.close();
+    d1 = await mk({ storage: disk });
+    const keptRecord = d1.ledger.map((e) => e.kind).join() === `${kinds},restart`;
+    const undoAfter = await d1.undoFunction("fn.panel.streak");
+    d1.close();
+    const RB = await runRestartBrowser();
+    const tab = RB.ok && RB.after?.ledger.join() === `${RB.before?.ledger.join()},restart` && RB.after.text === RB.before.text && RB.draft === "typed, not sent";
     const c = [
       { name: "every accepted change is recorded with the key that signed it", ok: signed },
       { name: "a person's change is recorded under the person's name", ok: entry.person?.name === "Ana" },
@@ -159,8 +195,10 @@ export async function runFlow() {
       { name: "an AI agent's change is tied to a time-limited grant from a person, who is recorded as accountable", ok: tied },
       { name: "the agent's function that fails is paused without harming the app, and the person can undo it", ok: contained && gone },
       { name: "after the grant's time limit the agent can change nothing", ok: !late.ok && late.code === "expired" },
+      { name: "the record, the functions and their undo survive a restart of the device", ok: keptRecord && undoAfter.ok },
+      { name: "the same in a real browser tab closed and opened again with no network: record, function, data and half-typed text all back", ok: tab },
     ];
-    line(4, c.every((x) => x.ok) ? "pass" : "fail", `Each accepted change is recorded on the device with the key that signed it, and for a person's or an agent's change, the person who answers for it by name. Undo works three ways: the company undid a release in the open app in ${B.undo?.ms} ms; a crashing release was reverted on its own; and the person undid their own update on the device in ${undo.ms} ms, getting back both the old code and the old data although the update had rewritten the data's format. An agent could install a function only with a grant from Ana (alone: ${alone.code}); when its code failed it was paused and Ana removed it; after ten minutes the grant was dead (${late.code}). Limits: the company's keys are shown as key ids, not names; the record lives in memory and is not yet written to disk.`, c);
+    line(4, c.every((x) => x.ok) ? "pass" : "fail", `Each accepted change is recorded on the device with the key that signed it, and for a person's or an agent's change, the person who answers for it by name. Undo works three ways: the company undid a release in the open app in ${B.undo?.ms} ms; a crashing release was reverted on its own; and the person undid their own update on the device in ${undo.ms} ms, getting back both the old code and the old data although the update had rewritten the data's format. An agent could install a function only with a grant from Ana (alone: ${alone.code}); when its code failed it was paused and Ana removed it; after ten minutes the grant was dead (${late.code}). The record is now kept across a restart: after one, the device still had every entry plus "restart", and the person's undo still worked; a browser tab closed and opened again with no network came back with the record, the function, its data and the half-typed text (IndexedDB). Limit: the company's keys are shown as key ids, not names.`, c);
   }
 
   // 5. A function can only touch what it declared

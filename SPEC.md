@@ -27,6 +27,8 @@ The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119. "The host" is 
 15. Refusal codes
 16. Versions
 17. Not in FLOW 0.1
+18. Draft for 0.2: keeping state across a restart
+19. Draft for 0.2: a person's functions on all their devices
 
 ## 1. Model
 
@@ -379,6 +381,7 @@ Sections 12 and 13 are tested by the reference host's own tests (`test/present.m
 | `would_leak` | code that could carry labelled data off the device above the allowed ceiling |
 | `needs_consent` | allowed by the company, but the person hasn't agreed |
 | `layer_failed` | code failed its health check or while running |
+| `storage` | (draft 0.2, section 18) the device's kept state can't be read or doesn't pass its checks; the host won't start on it |
 
 Codes from the LLP stage (section 6.3) pass through unchanged, in particular `blob` (a layer that can't be fetched or doesn't match its hash). Two conforming hosts MUST give the same code for the same input.
 
@@ -391,11 +394,76 @@ Codes from the LLP stage (section 6.3) pass through unchanged, in particular `bl
 
 ## 17. Not in FLOW 0.1
 
-- Paths B and C: a person's function going to everyone with the company's signature, or following a person to their other devices.
-- Keeping people, functions and the record across a restart of the host.
+- Path B: a person's function going to everyone with the company's signature.
+- Keeping people, functions and the record across a restart, and path C (a person's functions following them to their other devices). Both are drafted in sections 18 and 19 for FLOW 0.2 and built in the reference host, but are not part of 0.1 conformance and have no shared vectors yet.
 - Cost budgets for functions, names for the company's keys in the record, more element kinds (lists, images, navigation).
 - Following individual values through code (section 8.3 says what is checked instead).
 - Shared vectors for sections 12 and 13, and a second implementation of the `device` level.
+
+## 18. Draft for 0.2: keeping state across a restart
+
+A host that runs on a device that can be switched off SHOULD keep its state in storage, so that a restart loses nothing. When it does, these rules apply.
+
+### 18.1 What is kept
+
+The keyring documents accepted after the first (section 4.2), the running release document and when it was accepted, the people enrolled, every installed function with its whole undo history (each version's document, when it was accepted, the person's consent, and the function's data as it was just before that version), each function's pause state and whether it is for this device or for all of the person's devices (section 19), the replay counters of rule 7 (including those of removed functions), revoked grants and when they were revoked, each person's latest set (section 19), the record (section 10.3), the app's state, and the code of every layer the release or an undo history names.
+
+### 18.2 When it is kept
+
+- A change to what runs (a release, a keyring, installing, undoing, removing or resuming a function, a set) MUST be in storage before the host reports it as done.
+- A state change made by an action MUST be in storage before the host reports the action as done. Text typed into a field SHOULD be in storage within a short time (the reference host: 20 ms) even if no action follows.
+- Storage MUST be replaced atomically: after a power cut at any moment the host finds either the state before a change or the state after it, never a mix. The app's data and the functions' records are written as one unit, so a function's code and the format of its data always match.
+
+### 18.3 Starting again
+
+- Storage is not trusted for authority. On start the host MUST check every kept document again by its signatures, under the same rules as when it arrived: keyring updates in order from the keyring the host shipped with (an update the shipped keyring is already past is skipped), then the release, then each function version, each set. Layer code MUST match its hash.
+- Time limits are judged as at the moment the device first accepted the document (a release's `expires`, a grant's `notAfter`, a revocation that came later). A function accepted under a grant that has since expired comes back, as section 11 says; the expired grant still allows nothing new.
+- If anything kept fails a check, the host MUST NOT start on it and MUST NOT silently start empty. It reports `storage`. What to do then (restore a backup, reset the device) is the embedder's decision.
+- The host records the restart.
+
+### 18.4 What storage can still do
+
+Whoever can write the device's storage can roll it back to an older copy, delete it, or enrol a person (enrolment is a local act, section 10.4). Storage can't add a company release, a keyring, or a function that wasn't signed. Resisting a rollback of the device's own storage needs a hardware counter and is outside this draft.
+
+## 19. Draft for 0.2: a person's functions on all their devices
+
+Change path C. The person chooses "my devices" for a function; it then appears on each of their devices where they are enrolled, through a backend that stores and relays but can't sign.
+
+### 19.1 The set
+
+Envelope type `flow/set`, signed by one person. Payload:
+
+```json
+{ "app": "example.workorders", "person": { "suite": "p256", "pub": "<base64url>" }, "seq": 7,
+  "functions": [ "<flow/function envelope>", "<flow/function envelope>" ] }
+```
+
+- `functions` lists, as whole function envelopes (section 9.1), every function that should be on all of the person's devices, at most 256. Each is signed by the person or by an agent under the person's grant, exactly as for a local install.
+- `person` is the key that signs the set; its kid MUST be the signer's.
+- `seq` rises with every new set from that person.
+
+### 19.2 On the device
+
+The host MUST refuse a set unless it is signed by a person enrolled on the device (`untrusted`), is for the device's app (`wrong_app`), and its `seq` is higher than the last set the device accepted from that person (`stale`). Then it keeps the set and, for each function in it:
+
+1. The function is checked exactly as a local install (section 9.1, rules 1 to 8). A function signed for another person is skipped with `untrusted`.
+2. If the device already accepted this `seq` or a higher one for that direction and id, nothing changes. This includes a version the person undid or removed on this device alone: that stays until a newer version arrives.
+3. If the function's code, reads and capabilities equal the version this device ran just before the current one, the device undoes the current version (section 10.1, data included) and records the newer `seq`. This is how an undo made on another device reaches this one.
+4. Otherwise it is installed. Consent (rule 6) is asked on this device; until the person agrees here, the function waits. A function for a direction this device's release doesn't open, or that doesn't fit it, waits too, and is tried again on every later release.
+
+A function from an earlier set of that person that is no longer listed is removed, with its data. Functions the person installed for this device only are never touched by a set.
+
+Each device keeps its own data for a function; a set carries code, not data.
+
+### 19.3 The backend
+
+A relay stores each person's latest set and the layers by hash and passes them on. It MUST NOT hold a key any device trusts. Because every check happens on the device, a relay can't add, change or widen a function, can't move a device to an older set, and can't put one person's functions on a device where that person isn't enrolled. It can withhold: a device knows only the sets it was given. The host SHOULD show, in the person's list of changes, the `seq` and time of the latest set it holds, so a person can see that a device is behind.
+
+The reference relay (`src/relay.js`) offers `PUT`/`GET /v1/<app>/sets/<kid>` (with a long poll, `?after=<seq>&wait=<seconds>`) and `PUT`/`GET /v1/blobs/<sha256>`. The HTTP interface is not normative.
+
+### 19.4 Refusal codes
+
+`storage` (section 18.3) is added. Sets use the existing codes.
 
 ## Change history
 
