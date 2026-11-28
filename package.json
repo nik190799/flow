@@ -18,6 +18,7 @@
     "relay": "node src/relay.js",
     "proof:a2": "SOAK_S=600 node bar/a2-soak.mjs",
     "bar": "node bar/run.mjs",
+    "test:create": "node test/create.mjs",
     "figures": "node docs/figures/build.mjs",
     "example": "node examples/workorders/serve.mjs",
     "example:test": "node examples/workorders/test.mjs"

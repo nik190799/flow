@@ -1,0 +1,6 @@
+node_modules/
+build/
+bundle/
+bar-results.json
+# The owner's private keys. Never commit them; back them up somewhere safe.
+keys/

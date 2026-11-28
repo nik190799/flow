@@ -11,6 +11,16 @@ jobs:
       # The offline test runs the installer in a network namespace; allow unprivileged ones on this runner.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: npm test
+  create:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: npx -y playwright@1 install --with-deps chromium && npm i --no-save playwright@1
+      - run: npm run test:create
   go:
     runs-on: ubuntu-24.04
     steps:

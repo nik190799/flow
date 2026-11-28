@@ -1,0 +1,14 @@
+{
+  "name": "create-flow-live",
+  "version": "0.1.0",
+  "description": "Start a new app on FLOW in one command: signed code that swaps into the running app, people's own functions in the spots you open, rollback, all checked on the device.",
+  "type": "module",
+  "bin": { "create-flow-live": "index.mjs" },
+  "files": ["index.mjs", "template"],
+  "engines": { "node": ">=22" },
+  "author": "Nikhil Ajay Kadalge",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "git+https://github.com/nik190799/flow.git", "directory": "create" },
+  "homepage": "https://github.com/nik190799/flow/tree/main/create#readme",
+  "keywords": ["flow", "live-layer-protocol", "webassembly", "hot-swap", "create", "scaffold"]
+}

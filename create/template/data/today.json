@@ -1,0 +1,15 @@
+{
+  "_": "What the company's backend sends this device. The dev server serves it; a real app fetches it.",
+  "plan.day": "Tuesday",
+  "plan.week": "Week 3 of 8 · 10K block",
+  "plan.title": "Threshold run",
+  "plan.effort": "RPE 7",
+  "plan.n": 5,
+  "plan.0.name": "Warm-up", "plan.0.detail": "10 min easy, then 4 strides", "plan.0.min": 12, "plan.0.done": 1,
+  "plan.1.name": "Threshold 1", "plan.1.detail": "8 min at threshold", "plan.1.min": 8, "plan.1.done": 0,
+  "plan.2.name": "Float", "plan.2.detail": "2 min easy", "plan.2.min": 2, "plan.2.done": 0,
+  "plan.3.name": "Threshold 2", "plan.3.detail": "8 min at threshold", "plan.3.min": 8, "plan.3.done": 0,
+  "plan.4.name": "Cool-down", "plan.4.detail": "10 min easy", "plan.4.min": 10, "plan.4.done": 0,
+  "club.name": "Riverside Runners",
+  "club.next": "Saturday 8:00 · Long run from the boathouse"
+}
