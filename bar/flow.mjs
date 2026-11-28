@@ -6,6 +6,7 @@ import { keyringDoc, sealKeyring, sealRelease, sealFunction, sealGrant } from ".
 import { sha256hex } from "../src/bytes.js";
 import { runFlowBrowser } from "./flow-browser.mjs";
 import { runRestartBrowser } from "./restart-browser.mjs";
+import { runSoak } from "./a2-soak.mjs";
 import { memoryStorage, sealSet, publishSet, followPerson } from "../src/index.js";
 import { startRelay } from "../src/relay.js";
 
@@ -44,6 +45,7 @@ export async function runFlow() {
 
   // 1. Changed while in use, nothing lost (real Chromium; the person types straight through the swap)
   {
+    const S = await runSoak({ seconds: Number(process.env.SOAK_S ?? 30) });
     const a = B.after ?? {};
     const c = [
       { name: "change appears without a reload", ok: B.ok && B.shipped.ok && /v2/.test(a.heading ?? "") },
@@ -52,8 +54,10 @@ export async function runFlow() {
       { name: `the same holds in ${again.length} of ${again.length} further runs`, ok: kept === again.length },
       { name: "saved tasks survive", ok: /Write spec/.test(a.text ?? "") && /Ship demo/.test(a.text ?? "") },
       { name: "scroll position survives a swap", ok: B.afterUndo?.scroll === 800 },
+      { name: `a swap every second for ${S.seconds} s while typing, scrolling a 300-row list and dragging a slider: no key lost, no scroll jump, no drag broken, focus kept`, ok: S.ok && S.swaps >= S.seconds - 2 && !S.failed && !S.lostText && !S.textMiss && !S.scrollJumps && !S.scrollMiss && !S.dragMiss && !S.sliderMiss && !S.focusMiss && S.notes === S.notesWanted },
+      { name: "no element under the person (or a screen reader's cursor) was replaced by any of those swaps", ok: S.ok && S.churn === 0 && S.sameNodesMiss === 0 && S.aria?.items === 300 },
     ];
-    line(1, c.every((x) => x.ok) ? "pass" : "fail", `In Chromium a signed release swapped the running code in ${B.shipped?.ms} ms while the person was mid-word. Field reads "${a.draft}", focus kept, tasks kept, scroll kept, in this run and in ${kept} of ${again.length} more. The page is now drawn by FLOW's own presenter, which patches the page in place and reads typed text from the host, so the app author does nothing to get this. (With that host fix switched off, text was lost in 6 of 10 runs.)`, c);
+    line(1, c.every((x) => x.ok) ? "pass" : "fail", `In Chromium a signed release swapped the running code in ${B.shipped?.ms} ms while the person was mid-word. Field reads "${a.draft}", focus kept, tasks kept, scroll kept, in this run and in ${kept} of ${again.length} more. The page is now drawn by FLOW's own presenter, which patches the page in place and reads typed text from the host, so the app author does nothing to get this. (With that host fix switched off, text was lost in 6 of 10 runs.) Then the company shipped once a second for ${S.seconds} s (${S.swaps} swaps, slowest ${S.maxMs} ms) while the person typed ${S.rounds} sentences, scrolled a 300-row list and dragged a slider: ${S.lostText + S.textMiss} keys lost, ${S.scrollJumps + S.scrollMiss} scroll jumps, ${S.dragMiss} broken drags, ${S.churn} elements replaced. The ten-minute run is \`npm run proof:a2\`. Limit: no real screen reader was run; the check is that no node it could be reading was replaced and the roles (list, ${S.aria?.items} items, slider, field) are present.`, c);
   }
 
   // 2. Each person's copy is different, and it stays the company's app
