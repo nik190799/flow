@@ -1,4 +1,4 @@
-// What each element of a view MEANS, fixed by the spec (SPEC-B1.md, "Elements"), so that every
+// What each element of a view MEANS, fixed by the spec (SPEC.md section 12, "Elements"), so that every
 // presenter (a screen, a terminal, a voice, an AI agent) agrees on it without knowing the app.
 //
 // A layer's view is a tree of nodes { k: kind, a: attributes, c: children } and text nodes

@@ -10,3 +10,4 @@ export { meaning, items, textOf } from "./present/meaning.js";
 export { asText } from "./present/text.js";
 export { asSpeech } from "./present/speech.js";
 export { asTools } from "./present/tools.js";
+export { SPEC_VERSION, CONFORMS } from "./conformance.js";
