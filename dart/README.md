@@ -40,6 +40,8 @@ Layers are WebAssembly 1.0. A Flutter app can't count on a native engine being a
 | [`wasd`](https://pub.dev/packages/wasd) 0.6.2, pure Dart | 18 ms | 0.84 ms | No: no fuel or deadline, so a loop blocks the thread |
 | This interpreter (`flow_host/lib/src/wasm.dart`) | 0.25 ms | not measured | Yes: stops an infinite loop at its 100 ms limit, and caps memory pages |
 
+Those two numbers are the interpreter alone, on a small counter layer. Through the whole host (view call, UI tree, fences), a render of the tasks app with 7 tasks takes about 1.3 ms under JIT and 1.7 ms under AOT on the same machine (`dart run bin/bench.dart`), well inside a 16 ms frame.
+
 So `flow_host` carries its own interpreter, about 1,500 lines. It decodes and validates the whole module first, compiles each function to a flat instruction array, and checks the deadline every 2,000 backward branches or calls.
 
 It passes the official WebAssembly 1.0 core test suite (WebAssembly/spec, tag `wg-1.0`, converted with wabt 1.0.36 `wast2json`): 18,702 assertions passed, 0 failed. 619 are skipped by design: text-format-only cases, modules that import memories or tables, and mutable global imports and exports, none of which a FLOW layer may use. To re-run it:
