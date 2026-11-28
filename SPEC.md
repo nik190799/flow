@@ -79,7 +79,7 @@ Payloads are UTF-8 JSON objects. A host MUST refuse (`malformed`) a payload that
 | `p256` | ECDSA, P-256, SHA-256 | 65-byte uncompressed point | 64 bytes, r ‖ s | no |
 | `slh-dsa-sha2-128s` | SLH-DSA (FIPS 205), pure mode, empty context | 32 bytes | 7,856 bytes | yes |
 
-A key's id is `kid = "sha256:" + hex(SHA-256(suite ‖ 0x00 ‖ public key bytes))`, so a kid names one key of one suite and can't be re-pointed. Signatures by kids the host doesn't hold, or in suites it doesn't implement, are ignored rather than fatal; whether they were needed is the policy's question (section 4).
+A key's id is `kid = "sha256:" + hex(SHA-256(suite ‖ 0x00 ‖ public key bytes))`, so a kid names one key of one suite and can't be re-pointed. Signatures by kids the host doesn't hold, in suites it doesn't implement, or that don't verify (a changed bit, wrong length, or a valid signature over other bytes), are ignored rather than fatal: they count as missing; whether they were needed is the policy's question (section 4).
 
 ## 4. Keyring
 
@@ -344,8 +344,8 @@ A host claims a spec version and one or more levels. Each level is proven by vec
 
 | Level | Covers | Vector sets (FLOW 0.1) |
 |---|---|---|
-| `verifier` | sections 2 to 5: envelope, suites, keyring, release verification | `capsule-a1` (41 checks) |
-| `device` | everything in `verifier`, plus sections 6 to 11: version numbers, WebAssembly 1.0, labels and directions, functions, undo, remove, resume, pausing, grants | `capsule-a1`, `functions-0.1` (81 checks) |
+| `verifier` | sections 2 to 5: envelope, suites, keyring, release verification | `capsule-a1`, `signatures-0.1` (62 checks) |
+| `device` | everything in `verifier`, plus sections 6 to 11: version numbers, WebAssembly 1.0, labels and directions, functions, undo, remove, resume, pausing, grants | `capsule-a1`, `signatures-0.1`, `functions-0.1` (143 checks) |
 
 Sections 12 and 13 are tested by the reference host's own tests (`test/present.mjs`, `test/offline.mjs`), not yet by shared vectors.
 
@@ -507,3 +507,4 @@ Whoever set the device up and answers for it (for example a store's IT team) has
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-28 | First numbered version. Merges revisions A1 (envelope, suites, keyring, release, tolerance, WebAssembly 1.0, offline install) and B1 (labels, capabilities, directions, functions, grants, undo, elements) into one text; writes down the company's version rules (6.2) from the reference host; adds conformance levels, the `functions-0.1` vector set and spec versioning. |
+| 0.1 | 2026-11-28 | Coverage, no rule changed: new frozen set `signatures-0.1` (20 vectors) in both levels. No earlier set presented a known key's signature that doesn't verify, so a host whose check always said "valid" passed. Section 3 now says such a signature counts as missing. |

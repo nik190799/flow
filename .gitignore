@@ -3,3 +3,4 @@ node_modules/
 conformance/vectors/
 conformance/scratch-functions/
 conformance/.gen-blobs/
+conformance/scratch-signatures/

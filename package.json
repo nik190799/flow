@@ -12,7 +12,7 @@
     "test": "node tools/version.mjs check && node test/unit.mjs && node test/wasm1.mjs && node test/proofs.mjs && node test/host.mjs && node test/functions.mjs && node test/present.mjs && node test/offline.mjs && node test/restart.mjs && node test/sync.mjs && node test/a2.mjs && CRASH_ROUNDS=6 node test/crash.mjs && node conformance/run-js.mjs && node docs/figures/build.mjs --check",
     "test:go": "cd go && go vet ./... && go test ./... && go run ./cmd/flow-conformance ../conformance",
     "conformance": "node conformance/run-js.mjs",
-    "conformance:gen": "node conformance/gen.mjs && node conformance/gen-functions.mjs",
+    "conformance:gen": "node conformance/gen.mjs && node conformance/gen-signatures.mjs && node conformance/gen-functions.mjs",
     "version:check": "node tools/version.mjs check",
     "test:crash": "CRASH_ROUNDS=40 node test/crash.mjs",
     "relay": "node src/relay.js",
