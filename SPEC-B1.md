@@ -1,5 +1,7 @@
 # FLOW revision B1: directions, data labels, people's functions, grants, undo, elements
 
+> **Design note.** The normative text is now [SPEC.md](SPEC.md) (FLOW 0.1), which merges this revision with the other one. This file is kept as the record of how revision B1 was designed; where it and SPEC.md differ, SPEC.md wins.
+
 B1 builds on [A1](SPEC-A1.md) and changes none of it: the envelope, the suites, the keyring rules and the tolerance rule apply to every document here. The frozen A1 vectors still pass unchanged.
 
 The words MUST, MUST NOT and MAY are used as in RFC 2119.

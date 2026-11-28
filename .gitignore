@@ -1,2 +1,5 @@
 node_modules/
 *.log
+conformance/vectors/
+conformance/scratch-functions/
+conformance/.gen-blobs/

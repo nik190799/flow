@@ -1,5 +1,7 @@
 # FLOW revision A1: envelope, trust policy, tolerance
 
+> **Design note.** The normative text is now [SPEC.md](SPEC.md) (FLOW 0.1), which merges this revision with the other one. This file is kept as the record of how revision A1 was designed; where it and SPEC.md differ, SPEC.md wins.
+
 Status: draft, revision A1. Builds on the [Live Layer Protocol](https://github.com/nik190799/live-layer-protocol) (LLP) v1 and doesn't change it.
 
 The words MUST, MUST NOT and MAY are used as in RFC 2119.

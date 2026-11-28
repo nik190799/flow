@@ -1,4 +1,4 @@
-// The element meanings of SPEC-B1 section 6, and the presenters that read them.
+// The element meanings of SPEC.md section 12, and the presenters that read them.
 import { check, done } from "./lib.mjs";
 import { meaning, items, asText, asSpeech, asTools } from "../src/index.js";
 

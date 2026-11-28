@@ -9,9 +9,11 @@
   "engines": { "node": ">=22" },
   "bin": { "flow": "bin/flow.mjs" },
   "scripts": {
-    "test": "node test/unit.mjs && node test/wasm1.mjs && node test/proofs.mjs && node test/host.mjs && node test/functions.mjs && node test/present.mjs && node test/offline.mjs && node conformance/run-js.mjs && node docs/figures/build.mjs --check",
+    "test": "node tools/version.mjs check && node test/unit.mjs && node test/wasm1.mjs && node test/proofs.mjs && node test/host.mjs && node test/functions.mjs && node test/present.mjs && node test/offline.mjs && node conformance/run-js.mjs && node docs/figures/build.mjs --check",
     "test:go": "cd go && go vet ./... && go test ./... && go run ./cmd/flow-conformance ../conformance",
-    "conformance:gen": "node conformance/gen.mjs",
+    "conformance": "node conformance/run-js.mjs",
+    "conformance:gen": "node conformance/gen.mjs && node conformance/gen-functions.mjs",
+    "version:check": "node tools/version.mjs check",
     "bar": "node bar/run.mjs",
     "figures": "node docs/figures/build.mjs",
     "example": "node examples/workorders/serve.mjs",

@@ -4,9 +4,12 @@
 
 [![test](https://github.com/nik190799/flow/actions/workflows/test.yml/badge.svg)](https://github.com/nik190799/flow/actions/workflows/test.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24411135.svg)](https://doi.org/10.5281/zenodo.24411135)
+[![spec: FLOW 0.1](https://img.shields.io/badge/spec-FLOW%200.1-informational.svg)](SPEC.md)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 FLOW is an architecture for apps that change while they run. The company ships its app as signed code. The people using it, or AI agents working for them, add their own signed functions in the spots the company opened. Every change is checked on the device before any of it runs, nothing restarts, and every change can be undone.
+
+**Spec:** [SPEC.md](SPEC.md), FLOW 0.1, with a shared conformance suite so other teams can build hosts that match (see [Build your own host](#build-your-own-host)).
 
 **Paper:** [FLOW: Functions as Live Overlays, Without Restart](https://doi.org/10.5281/zenodo.24411135) (doi:10.5281/zenodo.24411135). Source, raw results and benchmark scripts are in [`paper/`](paper/).
 
@@ -53,7 +56,7 @@ A person's change sits on top of the company's app, only in the spots the compan
   <img src="docs/flow-inside-device.svg" width="100%" alt="Animated diagram of one device running the reference app. The release on the left opens a direction called side. Ana's checklist function passes eight checks and installs without restarting the company's code. Her AI agent's function installs under her ten-minute grant. An export function that could send personal data out is refused with would_leak before its code is fetched. Release 2 swaps the company's core while both functions keep running. Ana updates her function and undoes it, getting her old data back. Below, the same function shown on a screen, as terminal text, as speech, and as AI agent tools.">
 </p>
 
-What the device checks, in the order it checks it, before any of a function's code is fetched ([SPEC-B1 section 3](SPEC-B1.md#3-functions)):
+What the device checks, in the order it checks it, before any of a function's code is fetched ([SPEC section 9.1](SPEC.md#91-the-function-document)):
 
 | Check | Refusal code |
 |---|---|
@@ -134,7 +137,30 @@ FLOW is defined by nine rules that later revisions keep. This is where the code 
 
 Three parts are built to be replaced without touching the rules: signature suites (P-256 and SLH-DSA today), the contract between host and function (LLP's layer interface), and the providers behind capabilities.
 
+## Build your own host
+
+[SPEC.md](SPEC.md) is the whole spec of FLOW 0.1 in one file. A host in any language proves it matches by passing the shared vectors in [`conformance/`](conformance/):
+
+| Level | What a host at this level does | Vectors | Hosts that pass it |
+|---|---|---|---|
+| `verifier` | Checks envelopes, keyrings and releases (SPEC sections 2 to 5) | `capsule-a1` | JavaScript (`src/`), Go (`go/`) |
+| `device` | Runs a whole FLOW device: releases, functions, undo, pausing, grants (sections 6 to 11) | `capsule-a1` + `functions-0.1` | JavaScript (`src/`) |
+
+```
+npm run conformance     # the JavaScript host: FLOW 0.1, verifier + device, 122 checks
+npm run test:go         # the Go host: FLOW 0.1, verifier, 41 checks
+```
+
+Each host states the spec version and levels it claims in code, and its runner runs exactly those vector sets and fails on any miss. How to write a runner for a new host is in [conformance/README.md](conformance/README.md).
+
+## Versions
+
+The code, the spec and the wire format each have their own number ([VERSIONING.md](VERSIONING.md)). Everything stays on 0.x until the spec is declared stable; small changes are patch bumps. Every release is a git tag and a GitHub Release with its [CHANGELOG](CHANGELOG.md) entry, so any past iteration can be checked out and run again.
+
 ## Revisions
+
+The spec grew in two design revisions, now merged into SPEC.md.
+
 
 **A1** ([SPEC-A1.md](SPEC-A1.md)) is the groundwork that is cheap now and expensive once devices are in the field.
 
@@ -197,27 +223,29 @@ Each line's limits are printed with its result. The main ones: line 3 holds for 
 
 ## Known limits
 
-- **B1 is JavaScript only.** The Go verifier and the frozen vectors cover A1. Functions, grants and labels have tests but no conformance vectors and no second implementation yet.
+- **The `device` level has one implementation.** The JavaScript host passes all FLOW 0.1 vectors; the Go host passes the `verifier` level only.
 - **Nothing is kept across a restart.** People, functions, grants and the record live in memory.
 - **A person's functions stay on the device they were installed on** (path C is designed, not built).
-- **The flow rule is declared, not traced.** See SPEC-B1 section 2.3.
+- **The flow rule is declared, not traced.** See SPEC section 8.3.
 - **Small element set:** text, headings, fields, buttons, switches, groups.
 - **The Go side is a verifier only.** It isn't wired into LLP's Go host yet. The JS side is wired into LLP's JS host through a bridge: FlowHost checks the FLOW signatures, then signs the manifest with a key that exists only in that process, so LLP's own fail-closed signature check stays on.
 - **The LLP manifest inside a release stays strict** about unknown top-level fields (LLP v1 rule). The tolerance rule covers FLOW's own documents.
 - **Releases are signed with P-256.** Quantum-safe release signing (ML-DSA) waits for maintained libraries on both host platforms; the keyring can add it later through a normal policy change.
 - **The first keyring is parsed before it is verified,** because it carries its own keys. Pin it by hash at install.
-- **The time-capsule proof is half done by construction.** The A1 vectors are frozen today; the proof completes when a later revision still passes them.
+- **The time-capsule proof is half done by construction.** The A1 vectors were frozen at revision A1 and still pass at FLOW 0.1; it completes when a later spec version still passes them.
 - LLP's AssemblyScript layers are built with post-1.0 features by default (bulk memory), so a FLOW host refuses them unless rebuilt with the flags in `layers/build.sh`, or the host is created with `wasm: "any"`.
 
 ## Repository layout
 
 | Path | What it is |
 |---|---|
-| `SPEC-A1.md`, `SPEC-B1.md` | The specification, revision by revision |
+| `SPEC.md` | The specification, FLOW 0.1 |
+| `SPEC-A1.md`, `SPEC-B1.md` | Design notes of the two revisions merged into it |
+| `VERSIONING.md`, `CHANGELOG.md` | How versions work, and what changed in each |
 | `src/` | The JavaScript host: envelope, suites, keyring, functions and grants, `FlowHost`, offline bundles. No Node-only code, so it runs in browsers too |
 | `src/present/` | Element meanings and the four presenters: page, text, speech, agent tools |
 | `go/` | The Go verifier and conformance runner |
-| `conformance/` | Vector generator, runners, and the frozen `capsule-a1` set |
+| `conformance/` | Levels, vector generators, runners, and the frozen sets `capsule-a1` and `functions-0.1` |
 | `test/` | The test suites behind `npm test` |
 | `examples/workorders/` | The reference app: a field-service work-order app with one open direction |
 | `bar/` | The seven-line bar, run against an ordinary web app and against FLOW |
