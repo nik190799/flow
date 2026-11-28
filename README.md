@@ -143,12 +143,12 @@ Three parts are built to be replaced without touching the rules: signature suite
 
 | Level | What a host at this level does | Vectors | Hosts that pass it |
 |---|---|---|---|
-| `verifier` | Checks envelopes, keyrings and releases (SPEC sections 2 to 5) | `capsule-a1` | JavaScript (`src/`), Go (`go/`) |
-| `device` | Runs a whole FLOW device: releases, functions, undo, pausing, grants (sections 6 to 11) | `capsule-a1` + `functions-0.1` | JavaScript (`src/`) |
+| `verifier` | Checks envelopes, keyrings and releases (SPEC sections 2 to 5) | `capsule-a1` + `signatures-0.1` | JavaScript (`src/`), Go (`go/`) |
+| `device` | Runs a whole FLOW device: releases, functions, undo, pausing, grants (sections 6 to 11) | `capsule-a1` + `signatures-0.1` + `functions-0.1` | JavaScript (`src/`) |
 
 ```
-npm run conformance     # the JavaScript host: FLOW 0.1, verifier + device, 122 checks
-npm run test:go         # the Go host: FLOW 0.1, verifier, 41 checks
+npm run conformance     # the JavaScript host: FLOW 0.1, verifier + device, 143 checks
+npm run test:go         # the Go host: FLOW 0.1, verifier, 62 checks
 ```
 
 Each host states the spec version and levels it claims in code, and its runner runs exactly those vector sets and fails on any miss. How to write a runner for a new host is in [conformance/README.md](conformance/README.md).
@@ -248,7 +248,7 @@ Each line's limits are printed with its result. The main ones: line 3 holds for 
 | `src/` | The JavaScript host: envelope, suites, keyring, functions and grants, `FlowHost`, offline bundles. No Node-only code, so it runs in browsers too |
 | `src/present/` | Element meanings and the four presenters: page, text, speech, agent tools |
 | `go/` | The Go verifier and conformance runner |
-| `conformance/` | Levels, vector generators, runners, and the frozen sets `capsule-a1` and `functions-0.1` |
+| `conformance/` | Levels, vector generators, runners, and the frozen sets `capsule-a1`, `signatures-0.1` and `functions-0.1` |
 | `test/` | The test suites behind `npm test` |
 | `examples/workorders/` | The reference app: a field-service work-order app with one open direction |
 | `bar/` | The seven-line bar, run against an ordinary web app and against FLOW |

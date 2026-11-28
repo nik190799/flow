@@ -17,7 +17,7 @@ if (LEVELS.spec !== CONFORMS.spec) { console.error(`the host claims FLOW ${CONFO
 for (const l of CONFORMS.levels) if (!LEVELS.levels[l]) { console.error(`the host claims level "${l}", which FLOW ${LEVELS.spec} doesn't define`); process.exit(1); }
 
 const sets = [...new Set(CONFORMS.levels.flatMap((l) => LEVELS.levels[l].sets))];
-if (process.argv.includes("--scratch")) sets.push(...["vectors", "scratch-functions"].filter((d) => existsSync(here(`./${d}/`))));
+if (process.argv.includes("--scratch")) sets.push(...["vectors", "scratch-signatures", "scratch-functions"].filter((d) => existsSync(here(`./${d}/`))));
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
 let pass = 0, fail = 0;
