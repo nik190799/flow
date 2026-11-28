@@ -16,6 +16,7 @@ const SPEC_SOURCES = [
   ["conformance/LEVELS.json", (t) => JSON.parse(t).spec],
   ["src/conformance.js", (t) => t.match(/SPEC_VERSION = "([^"]+)"/)?.[1]],
   ["go/flow/conformance.go", (t) => t.match(/SpecVersion = "([^"]+)"/)?.[1]],
+  ["dart/flow_host/lib/src/conformance.dart", (t) => t.match(/specVersion = '([^']+)'/)?.[1]],
 ];
 
 const pkg = JSON.parse(read("package.json")).version;

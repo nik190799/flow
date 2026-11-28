@@ -18,3 +18,13 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version: "1.25" }
       - run: cd go && go vet ./... && go test ./... && go run ./cmd/flow-conformance ../conformance
+  dart:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: "3.41.2", channel: stable }
+      - name: flow_host (pure Dart)
+        run: cd dart/flow_host && dart pub get && dart analyze --fatal-infos && dart test && dart run bin/conformance.dart ../../conformance
+      - name: flow_flutter (widgets)
+        run: cd dart/flow_flutter && flutter pub get && flutter analyze && flutter test

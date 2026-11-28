@@ -4,6 +4,10 @@ All notable changes to FLOW. Versions follow [VERSIONING.md](VERSIONING.md): `0.
 
 ## [Unreleased]
 
+### Hosts
+- New Dart host (`dart/flow_host`) for Flutter and the Dart VM, at FLOW 0.1 levels `verifier` and `device` (122 of 122 checks). Runs layers in its own WebAssembly 1.0 interpreter, which passes the official WebAssembly 1.0 core suite. Adds `installBundle` for section 13 bundles.
+- New Flutter presenter (`dart/flow_flutter`): shows views as widgets in the app's own theme, and keeps text, focus and caret across live swaps.
+
 ## [0.1.0] - 2026-11-28
 
 First numbered release. Spec: FLOW 0.1. Tested with LLP at commit `d14ebf9`.

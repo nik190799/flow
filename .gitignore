@@ -3,3 +3,6 @@ node_modules/
 conformance/vectors/
 conformance/scratch-functions/
 conformance/.gen-blobs/
+dart/**/.dart_tool/
+dart/**/build/
+dart/**/pubspec.lock

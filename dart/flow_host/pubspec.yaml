@@ -1,0 +1,16 @@
+name: flow_host
+description: A FLOW 0.1 device host in pure Dart, for Flutter and the Dart VM. Verifies FLOW keyrings, releases and people's functions, and runs WebAssembly 1.0 layers in its own small interpreter.
+version: 0.1.0
+publish_to: none
+repository: https://github.com/nik190799/flow
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  crypto: ^3.0.3
+  pointycastle: ^4.0.0
+  pqcrypto: 0.4.5
+
+dev_dependencies:
+  test: ^1.25.0

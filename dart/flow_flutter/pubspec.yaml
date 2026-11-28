@@ -1,0 +1,19 @@
+name: flow_flutter
+description: Shows a FLOW app's views as Flutter widgets. Controls keep their identity across live swaps, so typing, focus and caret survive a change of the code behind them.
+version: 0.1.0
+publish_to: none
+repository: https://github.com/nik190799/flow
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flow_host:
+    path: ../flow_host
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
