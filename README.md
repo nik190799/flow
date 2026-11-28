@@ -205,6 +205,8 @@ The spec grew in two design revisions, now merged into SPEC.md.
 | Everything comes back after a restart, with no network; the disk can't add a release, a keyring or a function (30 checks) | `test/restart.mjs` |
 | A host killed with SIGKILL at random moments starts again every time, with nothing it reported as saved missing | `test/crash.mjs` (`npm run test:crash` for 40 rounds) |
 | A person's functions follow them to their other devices through a relay that can't sign; undo and remove reach every device; a hostile relay can't edit, forge or roll back a set (21 checks) | `test/sync.mjs` |
+| Step A2: keyed elements, lists and sliders, the busy flag, the installer's hold, "what is this?" and "my changes" (30 checks) | `test/a2.mjs` |
+| A swap every second while a person types, scrolls a 300-row list and drags a slider in Chromium: no key lost, no scroll jump, no broken drag, no element replaced | `bar/a2-soak.mjs` (`npm run proof:a2` for ten minutes) |
 | The reference app, driven in Chromium | `npm run example:test` |
 | The WebAssembly 1.0 check agrees with wabt (with every post-1.0 switch off) where wabt enforces the switch | `test/wasm1.mjs` |
 
@@ -230,7 +232,8 @@ Each line's limits are printed with its result. The main ones: line 3 holds for 
 - **Restart-safe storage and path C are drafts for FLOW 0.2** (SPEC sections 18 and 19): built and tested in the JavaScript host, no shared vectors yet. The whole state file is rewritten on each save, which is fine for app state in the megabytes, not for large databases. Whoever can write the device's storage can roll it back to an older copy.
 - **A relay can withhold a person's set.** A device knows only what it was given. Each device keeps its own data for a function; a set carries code, not data.
 - **The flow rule is declared, not traced.** See SPEC section 8.3.
-- **Small element set:** text, headings, fields, buttons, switches, groups.
+- **Small element set:** text, headings, fields, buttons, switches, groups, and (draft 0.2) lists and sliders. No images or navigation yet.
+- **No real screen reader has been run.** The soak test checks that no element a screen reader could be on is replaced during a swap, and that the roles are present.
 - **The Go side is a verifier only.** It isn't wired into LLP's Go host yet. The JS side is wired into LLP's JS host through a bridge: FlowHost checks the FLOW signatures, then signs the manifest with a key that exists only in that process, so LLP's own fail-closed signature check stays on.
 - **The LLP manifest inside a release stays strict** about unknown top-level fields (LLP v1 rule). The tolerance rule covers FLOW's own documents.
 - **Releases are signed with P-256.** Quantum-safe release signing (ML-DSA) waits for maintained libraries on both host platforms; the keyring can add it later through a normal policy change.

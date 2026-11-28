@@ -53,6 +53,28 @@ try {
   await press("#b-forged");
   check("E8 a release signed by a stranger is refused; the app carries on", /untrusted/.test(await say()) && /Work orders/.test(await app()));
   check("E9 the device's record names who signed and who answers for each change", /Company release 2/.test(await p.textContent("#ledger")) && /AI agent/.test(await p.textContent("#ledger")) && /Undo of checklist/.test(await p.textContent("#ledger")));
+  // Step A2: "what is this?", "my changes", the installer's hold and the busy flag.
+  await p.click('#app section[data-slot="fn.side.checklist"] .flow-about-button');
+  const card = await p.textContent('#app section[data-slot="fn.side.checklist"] .flow-about-card');
+  check("E11 'About' on Ana's function says what it is, who added it, where it applies and what it may read", /My own packing list/.test(card) && /Added by Ana/.test(card) && /this device only/.test(card) && /jobs\./.test(card), card);
+  const mc = await p.textContent("#changes");
+  check("E12 'My changes' lists Ana's functions with one plain sentence each, including the agent's", /My own packing list/.test(mc) && /Show the next open job/.test(mc) && /Running on this device only/.test(mc), mc.slice(0, 200));
+  await p.click("#b-hold");
+  await press("#b-company");
+  const heldSay = await say(), heldVersion = await p.evaluate(() => window.__host.version);
+  check("E13 while Store IT holds changes, a genuine release is kept, not applied", /held/.test(heldSay) && heldVersion === 2, heldSay);
+  await p.click("#b-hold");
+  await p.waitForFunction(() => window.__host.version === 3);
+  check("E14 ending the hold applies the kept release", /now live/.test(await p.textContent("#device-say")));
+  await p.click("#b-busy");
+  const t0 = Date.now();
+  const ship = p.evaluate(() => document.getElementById("b-company").click());
+  await ship; await p.waitForTimeout(600);
+  const waited = await p.evaluate(() => window.__host.version) === 3;
+  await p.click("#b-busy");
+  await p.waitForFunction(() => window.__host.version === 4);
+  check("E15 during a checkout a release waits, and goes ahead when the checkout ends", waited, `${Date.now() - t0} ms`);
+  await p.click('#app section[data-slot="main"] .flow-about-button');
   check("E10 no script errors on the page", errors.length === 0, errors.join("; "));
   if (process.argv[2]) await p.screenshot({ path: process.argv[2], fullPage: true });
 } finally { await browser.close(); server.close(); }

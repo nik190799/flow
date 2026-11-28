@@ -1,0 +1,77 @@
+<!doctype html><meta charset="utf-8"><title>FLOW A2 soak page</title>
+<script type="importmap">{ "imports": {
+  "live-layer-protocol/": "/node_modules/live-layer-protocol/",
+  "@noble/post-quantum/": "/node_modules/@noble/post-quantum/",
+  "@noble/hashes/": "/node_modules/@noble/hashes/",
+  "@noble/curves/": "/node_modules/@noble/curves/"
+} }</script>
+<style>
+  body { font: 15px system-ui, sans-serif; margin: 16px; }
+  #screen [data-layout=list] { height: 260px; overflow: auto; border: 1px solid #ccc; }
+  #screen [role=listitem] p { margin: 0; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  #screen input[type=range] { width: 400px; }
+</style>
+<body><div id="screen"></div>
+<script type="module">
+// Proof 4 of the plan: the company's code is swapped once a second while a person types, scrolls a
+// long list and drags a slider. The page watches itself: on every swap it records whether the focused
+// control, the text, the scroll position and the slider are untouched, and every DOM node the swap
+// created or removed (a screen reader loses its place when the node under it is replaced).
+import { FlowHost } from "/src/host.js";
+import { present } from "/src/present/dom.js";
+import { generateKey } from "/src/suites.js";
+import { keyringDoc, sealKeyring, sealRelease } from "/src/author.js";
+import { sha256hex } from "/src/bytes.js";
+
+const app = "demo.board";
+const [r1, rel] = await Promise.all([1, 2].map(() => generateKey("p256")));
+const [q1, spare] = await Promise.all([1, 2].map(() => generateKey("slh-dsa-sha2-128s")));
+const keyring = await sealKeyring(keyringDoc({ keyring: 1, app, spare, roles: { root: [{ keys: [r1] }, { keys: [q1] }], release: [{ keys: [rel] }] } }), [r1, q1]);
+const blobs = new Map();
+const load = async (f) => { const b = new Uint8Array(await (await fetch("/layers/" + f)).arrayBuffer()); const h = sha256hex(b); blobs.set(h, b); return h; };
+const [v1, v2] = await Promise.all(["board.wasm", "board_v2.wasm"].map(load));
+const host = await FlowHost.create({ keyring });
+const screen = document.getElementById("screen");
+present(host, screen, { inspect: true });
+const fetchBlob = async (h) => blobs.get(h);
+let version = 0;
+const release = (hash) => sealRelease({ app, manifest: { app, version: ++version, layers: { main: hash }, order: ["main"], keys: { main: { own: ["draft", "level", "notes."] } }, caps: { main: [] } },
+  data: { "notes.": "personal", "draft": "personal" }, capabilities: {}, core: ["main"], directions: {} }, [rel]);
+await host.apply(await release(v1), fetchBlob);
+
+const q = (s) => screen.querySelector(s);
+const look = () => {
+  const input = q('input[data-bind="draft"]'), slider = q('input[data-bind="level"]'), list = q("[role=list]");
+  return { input, slider, list, row: q("[role=listitem]:nth-child(150)"), active: document.activeElement, text: input?.value, scroll: list?.scrollTop, level: slider?.value };
+};
+// Element nodes created or removed inside the app while a swap is applied (text changes don't count).
+let churn = 0;
+new MutationObserver((ms) => { if (window.__inSwap) for (const m of ms) for (const n of [...m.addedNodes, ...m.removedNodes]) if (n.nodeType === 1) churn++; }).observe(screen, { childList: true, subtree: true });
+// When the person last touched anything. A swap that overlaps the person's own scrolling, clicking or
+// dragging can't be judged by before/after (the person moved things themselves), so it is counted apart.
+let lastInput = -1e9;
+for (const ev of ["wheel", "pointerdown", "pointerup", "keydown", "mousedown"]) addEventListener(ev, () => { lastInput = performance.now(); }, true);
+const swaps = [];
+let next = v2;
+window.flow = {
+  async swap() {
+    const t0 = performance.now(), b = look();
+    window.__inSwap = true;
+    const r = await host.apply(await release(next), fetchBlob);
+    await new Promise((s) => requestAnimationFrame(() => s()));
+    window.__inSwap = false;
+    const a = look();
+    next = next === v1 ? v2 : v1;
+    const rec = { ok: r.ok, ms: r.ms, userActive: lastInput > t0 - 400,
+      sameNodes: a.input === b.input && a.slider === b.slider && a.list === b.list && a.row === b.row,
+      focusKept: a.active === b.active, textKept: a.text === b.text || (a.text ?? "").startsWith(b.text ?? ""), scrollKept: a.scroll === b.scroll,
+      // Mid-drag the value moves with the hand, so then "kept" means the same control is still being dragged.
+      sliderKept: b.active === b.slider ? a.active === b.slider : a.level === b.level, heading: q("h1")?.textContent };
+    swaps.push(rec);
+    return rec;
+  },
+  swaps: () => swaps, churn: () => churn, state: () => ({ draft: host.kv.get("draft"), level: host.kv.get("level"), notes: host.kv.get("notes.n") }),
+  aria: () => ({ list: q("[role=list]")?.getAttribute("aria-label"), items: screen.querySelectorAll("[role=listitem]").length, slider: q('input[type=range]')?.getAttribute("aria-label"), field: q('input[type=text]')?.getAttribute("aria-label"), about: q(".flow-about-button")?.getAttribute("aria-label") }),
+};
+window.__ready = true;
+</script></body>

@@ -4,6 +4,13 @@ All notable changes to FLOW. Versions follow [VERSIONING.md](VERSIONING.md): `0.
 
 ## [Unreleased]
 
+### Added (step A2)
+- Element identity by `key`, and two element kinds, `list` and `slider` (draft for FLOW 0.2, SPEC.md section 20). The page presenter keeps keyed elements as the same nodes, keeps scroll positions, and doesn't fight a slider being dragged. Text, speech and agent presenters know both kinds; an agent's slider tool sets one number inside the range.
+- Busy: a release names a state key its core code owns (`busy`); releases and sets wait while it is set, up to `busyMaxMs`, unless `urgent`. `host.setBusy()` for the embedder.
+- The installer's hold: `host.setHold(on, { by })`. Releases and sets are kept, new functions refused with `held`, undo and remove still work; turning it off applies what was kept. Survives a restart.
+- "What is this?" and "my changes": `host.inspectSlot()`, `host.myChanges()`, and in the page presenter `present(host, root, { inspect: true })` and `presentChanges(host, root, person)`.
+- Proof 4 of the plan: `bar/a2-soak.mjs` swaps the app once a second while Chromium types, scrolls a 300-row list and drags a slider (`npm run proof:a2` runs it for ten minutes); `test/a2.mjs` (30 checks).
+
 ### Added
 - Conformance: new frozen set `conformance/signatures-0.1` (20 vectors) in both FLOW 0.1 levels. Signatures by known keys that don't verify (one flipped bit, truncated, zeroed, or valid over other bytes), for P-256 and SLH-DSA, on first keyrings, keyring changes and releases. No earlier vector had one, so a host whose signature check always said "valid" passed all 122 checks; it now fails 17 of these 20. Found by the Dart host's mutation testing.
 - Restart-safe storage (draft for FLOW 0.2, SPEC.md section 18). `FlowHost.create({ storage })` keeps trust, the release, people, functions with their undo history, replay counters, grants, sets, the record, the app's state and layer code. Every kept document is checked by its signatures again on start; a state file that doesn't check out stops the host with `storage`. Storage for a directory (`src/storage-node.js`, atomic replace with fsync), IndexedDB and memory (`src/storage.js`).

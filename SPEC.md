@@ -29,6 +29,7 @@ The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119. "The host" is 
 17. Not in FLOW 0.1
 18. Draft for 0.2: keeping state across a restart
 19. Draft for 0.2: a person's functions on all their devices
+20. Draft for 0.2: continuity on screen, busy, hold, and "what is this?"
 
 ## 1. Model
 
@@ -381,6 +382,7 @@ Sections 12 and 13 are tested by the reference host's own tests (`test/present.m
 | `would_leak` | code that could carry labelled data off the device above the allowed ceiling |
 | `needs_consent` | allowed by the company, but the person hasn't agreed |
 | `layer_failed` | code failed its health check or while running |
+| `held` | (draft 0.2, section 20.4) the installer has changes on hold on this device; a release is kept until the hold ends |
 | `storage` | (draft 0.2, section 18) the device's kept state can't be read or doesn't pass its checks; the host won't start on it |
 
 Codes from the LLP stage (section 6.3) pass through unchanged, in particular `blob` (a layer that can't be fetched or doesn't match its hash). Two conforming hosts MUST give the same code for the same input.
@@ -395,8 +397,8 @@ Codes from the LLP stage (section 6.3) pass through unchanged, in particular `bl
 ## 17. Not in FLOW 0.1
 
 - Path B: a person's function going to everyone with the company's signature.
-- Keeping people, functions and the record across a restart, and path C (a person's functions following them to their other devices). Both are drafted in sections 18 and 19 for FLOW 0.2 and built in the reference host, but are not part of 0.1 conformance and have no shared vectors yet.
-- Cost budgets for functions, names for the company's keys in the record, more element kinds (lists, images, navigation).
+- Keeping people, functions and the record across a restart, path C (a person's functions following them to their other devices), and step A2 (continuity on screen, the busy flag, the installer's hold, "what is this?" and "my changes"). They are drafted in sections 18 to 20 for FLOW 0.2 and built in the reference host, but are not part of 0.1 conformance and have no shared vectors yet.
+- Cost budgets for functions, names for the company's keys in the record, more element kinds (images, navigation; lists and sliders are drafted in section 20).
 - Following individual values through code (section 8.3 says what is checked instead).
 - Shared vectors for sections 12 and 13, and a second implementation of the `device` level.
 
@@ -464,6 +466,41 @@ The reference relay (`src/relay.js`) offers `PUT`/`GET /v1/<app>/sets/<kid>` (wi
 ### 19.4 Refusal codes
 
 `storage` (section 18.3) is added. Sets use the existing codes.
+
+## 20. Draft for 0.2: continuity on screen, busy, hold, and "what is this?"
+
+### 20.1 Element identity
+
+Any element MAY carry the attribute `key`, a string. Among its siblings, an element's identity is its kind plus its `key`; without a `key` it is its kind plus what it is bound to or does (`bind` for a field or slider, `id` for a button or switch), and its place. A presenter that draws a screen MUST keep an element with the same identity as the same on-screen control across renders, also when siblings are added or removed around it, so that focus, caret, scroll position and a drag in progress survive a swap. A layer that draws a long or changing list SHOULD key its items.
+
+### 20.2 Two more element kinds
+
+| Kind | Role | Name | State and action |
+|---|---|---|---|
+| `list` | list | attribute `label` | its children, in order, each one item; a presenter that draws a screen keeps its scroll position |
+| `slider` | slider | attribute `label` | value: the number in the state key `bind`, from `min` (default 0) to `max` (default 100) in steps of `step` (default 1) |
+
+- A slider writes its value the way a text field does (section 12): only to a key its slot owns, shown from the host's live value. While the person is dragging it, the presenter MUST NOT move it to the stored value.
+- An agent's tool for a slider sets one number inside the range, and nothing else.
+- On an 0.1 host both kinds fall under the tolerance rule: their contents still show.
+
+### 20.3 Busy
+
+A release MAY name a state key in `busy`. It MUST be under a prefix one of its `core` slots owns (`malformed` otherwise). While that key holds a value other than empty, `0` or absent, or while the software around the host says so, the app is **busy**: a release and a person's set (section 19) wait to be applied, so nothing swaps in the middle of a transaction. The person's own acts on the device (installing, undoing or removing a function) don't wait. The wait is capped (the reference host: 30 seconds), after which the change goes ahead. A release whose payload says `"urgent": true` doesn't wait; the claim is read before verification only to decide whether to wait, and the release is verified in full either way.
+
+### 20.4 The installer's hold
+
+Whoever set the device up and answers for it (for example a store's IT team) has a local switch: **hold**. While it is on, a release that passes verification is kept and not applied (`held`), a person's set is kept and not carried out, and a new function is refused with `held`; undo and remove still work. Turning the hold off applies the kept release and then the kept sets, each checked again in full; or the installer drops what was kept. The hold is recorded, survives a restart, and can't add, remove or change any trust.
+
+### 20.5 "What is this?" and "my changes"
+
+- For any part of the screen, the host MUST be able to say in plain words what it is and under whose name it runs: for the company's part, the release and the keys that signed it; for a function, its stated intent, the person who answers for it (and the agent's grant if any), its version, whether it is for this device or all of the person's devices, its state, and what it may read and use.
+- For each person, the host MUST be able to list everything they changed on the device, with one plain sentence each about its state here, and with undo and remove, and say which of their sets it holds (section 19.3).
+- A screen presenter SHOULD offer both without the app's author doing anything. The reference presenter does: `present(host, root, { inspect: true })` and `presentChanges(host, root, person)`.
+
+### 20.6 Refusal codes
+
+`held` (section 20.4) is added.
 
 ## Change history
 
