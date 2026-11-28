@@ -6,19 +6,29 @@
 // What the person typed is read from host.bound(), which is ahead of stored state while a swap is in flight.
 import { meaning } from "./meaning.js";
 
-const TAG = { heading: (m) => "h" + m.level, text: () => "p", textbox: () => "input", button: () => "button", switch: () => "button", group: () => "div" };
+const TAG = { heading: (m) => "h" + m.level, text: () => "p", textbox: () => "input", button: () => "button", switch: () => "button", group: () => "div", list: () => "div", item: () => "div", slider: () => "input" };
 
+// An element's identity among its siblings: its kind plus its "key" attribute when it has one,
+// otherwise its kind plus what it is bound to or does. Same identity across renders = same DOM node.
 function want(slot, n) {
   if (n.k === "text") return { key: "#text", text: n.t };
   const m = meaning(n);
-  const key = m.role === "textbox" ? `textbox:${m.field}` : m.role === "button" || m.role === "switch" ? `${m.role}:${m.action}` : m.role === "group" ? `group:${m.layout}` : m.role;
-  return { key, tag: TAG[m.role](m), m, slot, kids: m.role === "group" ? (n.c || []).map((c) => want(slot, c)) : null };
+  const base = m.role === "textbox" || m.role === "slider" ? `${m.role}:${m.field}` : m.role === "button" || m.role === "switch" ? `${m.role}:${m.action}` : m.role === "group" ? `group:${m.layout}` : m.role;
+  const key = m.key ? `${base}#${m.key}` : base;
+  let kids = null;
+  if (m.role === "group") kids = (n.c || []).map((c) => want(slot, c));
+  // Each child of a list is one item, wrapped so the page and a screen reader both see a list item.
+  if (m.role === "list") kids = (n.c || []).filter((c) => c.k !== "text").map((c) => { const w = want(slot, c); return { key: `item#${w.m?.key ?? w.key}`, tag: "div", m: { role: "item" }, slot, kids: [w] }; });
+  return { key, tag: TAG[m.role](m), m, slot, kids };
 }
 
 function make(doc, host, w) {
   if (w.key === "#text") return doc.createTextNode(w.text);
   const el = doc.createElement(w.tag);
-  if (w.m.role === "textbox") {
+  if (w.m.role === "slider") {
+    el.type = "range";
+    el.addEventListener("input", () => host.setBound(el.__w.slot, el.__w.m.field, el.value));
+  } else if (w.m.role === "textbox") {
     el.type = "text";
     el.addEventListener("input", () => host.setBound(el.__w.slot, el.__w.m.field, el.value));
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && el.__w.m.submit) host.dispatch(el.__w.slot, el.__w.m.submit); });
@@ -34,6 +44,15 @@ function update(doc, host, el, w) {
   el.__w = w; el.__key = w.key;
   const m = w.m, set = (k, v) => { if (v === null) el.removeAttribute(k); else if (el.getAttribute(k) !== v) el.setAttribute(k, v); };
   if (m.role === "group") { set("role", "group"); set("data-layout", m.layout); patch(doc, host, el, w.kids); return; }
+  if (m.role === "list") { set("role", "list"); set("aria-label", m.name || null); set("data-layout", "list"); set("tabindex", "0"); patch(doc, host, el, w.kids); return; }
+  if (m.role === "item") { set("role", "listitem"); patch(doc, host, el, w.kids); return; }
+  if (m.role === "slider") {
+    set("aria-label", m.name); set("data-bind", m.field); set("min", String(m.min)); set("max", String(m.max)); set("step", String(m.step));
+    const v = host.bound(w.slot, m.field) || String(m.min);
+    // While the person drags, the control's own value is ahead of state: leave it alone.
+    if (el.value !== v && doc.activeElement !== el) el.value = v;
+    return;
+  }
   if (m.role === "textbox") {
     set("aria-label", m.name); set("placeholder", m.name); set("data-bind", m.field);
     const v = host.bound(w.slot, m.field);
@@ -63,13 +82,81 @@ function patch(doc, host, parent, wants) {
     update(doc, host, cur, w);
     i++;
   }
-  while (parent.childNodes.length > i) parent.lastChild.remove();
+  // Nodes no longer wanted go; the presenter's own "what is this?" box (kept last) stays where it is.
+  while (parent.childNodes.length > i) {
+    const n = parent.lastChild;
+    if (n.__flowKeep) { if (parent.childNodes.length - 1 > i) { n.previousSibling.remove(); continue; } break; }
+    n.remove();
+  }
 }
 
-export function present(host, root) {
+// options.inspect: true adds, to each part of the page, a small control that says what that part is
+// and under whose name it runs (host.inspectSlot), so a person can always ask "what is this?".
+export function present(host, root, { inspect = false } = {}) {
   const doc = root.ownerDocument;
-  const render = (slots) => patch(doc, host, root, slots.filter((s) => s.tree).map((s) => ({ key: `slot:${s.slot}`, tag: "section", slot: s.slot, m: { role: "group", layout: "slot" }, kids: [want(s.slot, s.tree)] })));
+  const open = new Set();
+  const render = (slots) => {
+    patch(doc, host, root, slots.filter((s) => s.tree).map((s) => ({ key: `slot:${s.slot}`, tag: "section", slot: s.slot, m: { role: "group", layout: "slot" }, kids: [want(s.slot, s.tree)] })));
+    for (const sec of root.children) {
+      const slot = sec.__w?.slot;
+      if (!slot) continue;
+      sec.setAttribute("data-slot", slot);
+      if (inspect) about(doc, host, sec, slot, open);
+    }
+  };
   host.onRender = render;
   render(host.tree ?? []);
   return render;
+}
+
+// The "what is this?" control and card for one part of the page. It lives outside the patched
+// children (the last element of the section), so the app's own elements are never moved by it.
+function about(doc, host, sec, slot, open) {
+  let box = sec.__about;
+  if (!box) {
+    box = doc.createElement("div"); box.className = "flow-about"; box.setAttribute("data-flow", "about");
+    const b = doc.createElement("button"); b.type = "button"; b.className = "flow-about-button"; b.setAttribute("aria-expanded", "false");
+    b.addEventListener("click", () => { open.has(slot) ? open.delete(slot) : open.add(slot); fill(); });
+    const card = doc.createElement("div"); card.className = "flow-about-card"; card.setAttribute("role", "note");
+    box.append(b, card); sec.__about = box; box.__flowKeep = true;
+    var fill = () => {
+      const i = host.inspectSlot(slot), on = open.has(slot);
+      b.setAttribute("aria-expanded", String(on)); b.setAttribute("aria-label", `About this part: ${i?.title ?? slot}`); b.textContent = on ? "Close" : "About";
+      card.hidden = !on;
+      if (on && i) {
+        card.replaceChildren(...[["", i.title], ["Runs as", i.sentence], ["May read", i.reads], ["May use", i.uses], ["Record", i.history]].map(([k, v]) => {
+          const p = doc.createElement("p"); if (k) { const s = doc.createElement("span"); s.textContent = k; p.append(s, " "); } else p.className = "flow-about-title"; p.append(v); return p;
+        }));
+      }
+    };
+    box.__fill = fill;
+  }
+  if (sec.lastElementChild !== box) sec.append(box);
+  box.__fill();
+}
+
+// "My changes": everything one person has changed on this device, one plain sentence each, with
+// undo and remove. Re-drawn after every render. Returns a function that redraws it.
+export function presentChanges(host, root, person) {
+  const doc = root.ownerDocument;
+  const draw = () => {
+    const c = host.myChanges(person);
+    const head = doc.createElement("p"); head.className = "flow-changes-sync"; head.textContent = c.sync;
+    const rows = c.items.map((it) => {
+      const li = doc.createElement("li"); li.setAttribute("data-slot", it.slot); li.className = `flow-change flow-${it.state}`;
+      const t = doc.createElement("p"); t.className = "flow-change-title"; t.textContent = it.title;
+      const s = doc.createElement("p"); s.className = "flow-change-sentence"; s.textContent = it.sentence;
+      const acts = doc.createElement("div"); acts.className = "flow-change-actions";
+      for (const [label, f] of [[it.versions > 1 ? "Undo last change" : "Undo", () => host.undoFunction(it.slot)], ["Remove", () => host.removeFunction(it.slot)]]) {
+        const b = doc.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-label", `${label}: ${it.title}`);
+        b.addEventListener("click", async () => { await f(); draw(); }); acts.append(b);
+      }
+      li.append(t, s, acts); return li;
+    });
+    const ul = doc.createElement("ul"); ul.className = "flow-changes"; ul.setAttribute("aria-label", "My changes"); ul.append(...rows);
+    if (!rows.length) { const e = doc.createElement("p"); e.className = "flow-changes-empty"; e.textContent = "You haven't changed anything on this device."; root.replaceChildren(head, e); }
+    else root.replaceChildren(head, ul);
+  };
+  draw();
+  return draw;
 }

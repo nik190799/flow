@@ -29,17 +29,21 @@ import { verifySet } from "./sync.js";
 import { STATE_FILE, blobName, encodeState, decodeState, encodeEntries, decodeEntries } from "./storage.js";
 
 const YEAR_MS = 365 * 24 * 3600 * 1000;
+// Whether a release asks to skip the busy wait. Read before verification only to decide whether to
+// wait; the release is verified in full either way, and a false claim only means it didn't wait.
+const claimsUrgent = (env) => { try { return JSON.parse(new TextDecoder().decode(b64u.dec(env.payload))).urgent === true; } catch { return false; } };
 const under = (prefixes, k) => prefixes.some((p) => k.startsWith(p));
 
 export class FlowHost {
   // storage: where the device keeps its state across a restart (see storage.js). Without it,
   // everything lives in memory, as in B1.
-  static async create({ keyring, pin, clock = "trusted", wasm = "1.0", now = () => Date.now(), onRender = null, onLog = null, onConsent = null, storage = null, saveDelayMs = 20, ...llpOptions }) {
+  // busyMaxMs (A2): the longest a release or set waits for the app to stop being busy.
+  static async create({ keyring, pin, clock = "trusted", wasm = "1.0", now = () => Date.now(), onRender = null, onLog = null, onConsent = null, storage = null, saveDelayMs = 20, busyMaxMs = 30_000, ...llpOptions }) {
     if (!["trusted", "untrusted"].includes(clock)) throw new Error('clock is "trusted" or "untrusted"');
     if (!["1.0", "any"].includes(wasm)) throw new Error('wasm is "1.0" or "any"');
     const kr = await trustFirstKeyring(keyring, { pin });
     const bridge = await generatePublisherKey();
-    const flow = new FlowHost(kr, bridge.privateKey, { clock, wasm, now, onConsent, saveDelayMs });
+    const flow = new FlowHost(kr, bridge.privateKey, { clock, wasm, now, onConsent, saveDelayMs, busyMaxMs });
     flow.storage = storage;
     flow.onRender = onRender;
     flow.onLog = onLog;
@@ -52,7 +56,7 @@ export class FlowHost {
       onRender: (t) => { flow.tree = t; flow.onRender?.(t); },
       onLog: (e) => { if ((e.kind === "rollback" || e.kind === "error") && e.slot?.startsWith(FN_SLOTS)) flow.crashed.set(e.slot, e.msg); flow.onLog?.(e); },
     });
-    if (storage) await flow.restoreDevice();
+    if (storage) await flow.restoreDevice(); else flow.watchKv();
     return flow;
   }
 
@@ -74,6 +78,10 @@ export class FlowHost {
     this.saveQueued = false;
     this.sets = new Map();       // B2: person kid -> { env, seq, at }: the latest "my devices" set from that person
     this.restored = null;        // B2: what restore() found
+    this.busyManual = false;     // A2: the embedder says a transaction is in progress
+    this.quietWaiters = [];
+    this.hold = null;            // A2: { by, at } while the installer holds changes on this device
+    this.heldRelease = null;     // A2: { env, at, fetchBlob } the release that arrived during a hold
     this.crashed = new Map();    // function slots whose code failed since the last settle
     this.live = new Map();       // key -> { value, n }: text typed but not yet in stored state
     this.liveN = 0;
@@ -89,6 +97,9 @@ export class FlowHost {
   }
   // Changes to what runs happen one at a time.
   serial(fn) { const r = this.queue.then(fn); this.queue = r.catch(() => {}); return r; }
+  // The screen was drawn while a change was being made; presenters that also show who runs what
+  // ("what is this?") are told again once the device's records match the screen.
+  notify() { if (this.tree?.length) this.onRender?.(this.tree); }
   record(entry) { this.ledger.push({ at: this.opts.now(), ...entry }); this.persistSoon(); }
   who(kid) { return { kid, name: this.people.get(kid)?.name ?? null }; }
 
@@ -166,14 +177,26 @@ export class FlowHost {
   // ---------- the company's releases ----------
 
   // A release. fetchBlob(hash) returns layer bytes, from the network or from files.
+  // A2: unless the release says urgent, it waits (up to busyMaxMs) while the app is busy, and while the
+  // installer holds changes it is kept and applied when the hold ends.
   apply(env, fetchBlob) {
-    return this.serial(async () => {
+    return this.whenQuietThen(claimsUrgent(env), () => this.applyNow(env, fetchBlob));
+  }
+  async applyNow(env, fetchBlob) {
+    {
       let rel, policy;
       try {
         rel = await verifyRelease(this.keyring, env, { clock: this.opts.clock, now: this.opts.now() });
         policy = readPolicy(rel.doc);
         checkReleaseFlow(rel.doc, policy);
         this.checkVersion(rel.manifest);
+        if (rel.doc.busy !== undefined && (typeof rel.doc.busy !== "string" || !rel.doc.busy || !(rel.manifest.keys ? Object.entries(rel.manifest.keys).some(([sl, k]) => (rel.doc.core ?? []).includes(sl) && (k.own ?? []).some((p) => rel.doc.busy.startsWith(p))) : false))) refuse("malformed", "busy must name a state key that one of the release's core slots owns");
+        if (this.hold) {
+          this.heldRelease = { env, at: this.opts.now(), fetchBlob };
+          this.record({ kind: "held", what: "release", version: rel.manifest.version });
+          await this.saveNow();
+          refuse("held", `changes are on hold on this device (by ${this.hold.by}); release ${rel.manifest.version} is kept and will be applied when the hold ends`);
+        }
       } catch (e) { return this.refused(e); }
       // A release can't break a person's function, and a function can't block a release: each
       // function is checked against the new directions, and one that no longer fits is paused with
@@ -183,8 +206,10 @@ export class FlowHost {
       const recs = [...this.functions].filter(([slot]) => !verdict.get(slot)).map(([, rec]) => rec);
       const r = await this.push(rel.manifest, policy, recs, fetchBlob);
       if (!r.ok) return { ...r, version: rel.manifest.version };
-      this.company = { epoch: rel.manifest.epoch ?? 0, version: rel.manifest.version, manifest: rel.manifest, policy, signers: rel.signers };
+      this.company = { epoch: rel.manifest.epoch ?? 0, version: rel.manifest.version, manifest: rel.manifest, policy, signers: rel.signers, busy: rel.doc.busy ?? null, core: rel.doc.core ?? [] };
       this.releaseEnv = { env, at: this.opts.now() };
+      this.heldRelease = null;
+      this.notify();
       const paused = [];
       for (const [slot, rec] of this.functions) {
         const was = rec.paused; rec.paused = verdict.get(slot);
@@ -198,7 +223,7 @@ export class FlowHost {
       for (const kid of this.sets.keys()) await this.reconcile(kid, fetchBlob);
       await this.saveNow();
       return { ...r, version: rel.manifest.version, swapped: r.swapped, signers: rel.signers, paused };
-    });
+    }
   }
 
   // Why a function can't run under a policy, or null. A function that crashed stays paused until the
@@ -264,6 +289,7 @@ export class FlowHost {
   // person and they agreed to this function sending personal data out (see needs_consent).
   installFunction(env, fetchBlob, { consent = false } = {}) {
     return this.serial(async () => {
+      if (this.hold) return this.refused(new FlowError("held", `changes are on hold on this device (by ${this.hold.by}); undo and remove still work`));
       const r = await this.installNow(env, fetchBlob, { consent, origin: "device" });
       if (r.ok) await this.saveNow();
       return r;
@@ -295,6 +321,7 @@ export class FlowHost {
       if (!r.ok) return { ok: false, code: r.code, reason: r.reason };
       this.functions.set(slot, next);
       this.seqs.set(slot, { owner: fn.owner, highest: fn.seq });
+      this.notify();
       const grant = v.grant ? { id: v.grant.id, notAfter: v.grant.notAfter } : null;
       this.record({ kind: "function", slot, seq: fn.seq, layer: fn.layer, signers: [fn.signer], person: this.who(fn.owner), grant, intent: fn.intent, reads: fn.reads, caps: fn.caps });
       await this.settleNow();
@@ -309,7 +336,7 @@ export class FlowHost {
   // layers (usually from the same backend). consent: slots the person has just agreed, on this device,
   // may send personal data out. Returns what happened to each function.
   syncSet(env, fetchBlob, { consent = [] } = {}) {
-    return this.serial(async () => {
+    return this.whenQuietThen(false, async () => {
       let v;
       try {
         v = await verifySet(env, { app: this.keyring.app, people: this.people });
@@ -318,9 +345,11 @@ export class FlowHost {
       } catch (e) { return this.refused(e); }
       this.sets.set(v.person, { env, seq: v.seq, at: this.opts.now() });
       this.record({ kind: "set", seq: v.seq, person: this.who(v.person), functions: v.functions.length });
-      const results = this.company ? await this.reconcile(v.person, fetchBlob, new Set(consent)) : [];
+      // During the installer's hold the set is kept and nothing changes; it is carried out when the hold ends.
+      if (this.hold) this.record({ kind: "held", what: "set", seq: v.seq, person: this.who(v.person) });
+      const results = this.company && !this.hold ? await this.reconcile(v.person, fetchBlob, new Set(consent)) : [];
       await this.saveNow();
-      return { ok: true, seq: v.seq, person: this.who(v.person), results };
+      return { ok: true, seq: v.seq, person: this.who(v.person), results, ...(this.hold ? { held: true } : {}) };
     });
   }
 
@@ -407,6 +436,7 @@ export class FlowHost {
       if (next) this.functions.set(slot, next); else this.functions.delete(slot);
       if (as) this.seqs.set(slot, { owner: as.fn.owner, highest: as.fn.seq });
       this.crashed.delete(slot);
+      this.notify();
       this.record({ kind: "undo", slot, from: rec.fn.seq, to: next?.fn.seq ?? null, person: this.who(rec.fn.owner), ...(as ? { fromSet: true } : {}) });
       return { ok: true, ms: r.ms, slot, seq: next?.fn.seq ?? null, paused: next?.paused ?? null };
     }
@@ -536,6 +566,14 @@ export class FlowHost {
   async act(slot, action, fields = {}) {
     const t = this.tools().find((x) => x.slot === slot && x.action === action);
     if (!t) return { ok: false, code: "not_open", reason: `no action ${action} on ${slot} right now` };
+    if (t.set) {
+      // A slider: one number, inside its range, exactly as dragging it by hand would set it.
+      const f = t.fields[0], v = Number(fields[f.field]);
+      if (Object.keys(fields).some((k) => k !== f.field) || !Number.isFinite(v) || v < f.min || v > f.max) return { ok: false, code: "exceeds_direction", reason: `${action} takes ${f.field}, a number from ${f.min} to ${f.max}` };
+      this.setBound(slot, f.field, String(v));
+      await this.flush();
+      return { ok: true };
+    }
     for (const [k, v] of Object.entries(fields)) {
       if (!t.fields.some((f) => f.field === k) || !this.setBound(slot, k, String(v))) return { ok: false, code: "exceeds_direction", reason: `${action} takes no field called ${k}` };
     }
@@ -562,6 +600,8 @@ export class FlowHost {
       ledger: this.ledger,
       kv: encodeEntries(this.llp.kv.entries()),
       blobs: [...this.wantedBlobs()],
+      hold: this.hold,
+      heldRelease: this.heldRelease ? { env: this.heldRelease.env, at: this.heldRelease.at } : null,
     };
   }
   // Layer hashes the device may need again: the release's, and every version in each function's undo history.
@@ -621,6 +661,8 @@ export class FlowHost {
       this.revoked = new Map(s.revoked ?? []);
       this.seqs = new Map(s.seqs ?? []);
       this.ledger = s.ledger ?? [];
+      this.hold = s.hold ?? null;
+      this.heldRelease = s.heldRelease ?? null; // checked again in full when the hold ends
       for (const x of s.sets ?? []) {
         const v = await verifySet(x.env, { app: this.keyring.app, people: this.people });
         if (v.person !== x.kid || v.seq !== x.seq) throw new Error("a stored set doesn't match its record");
@@ -646,7 +688,7 @@ export class FlowHost {
         for (const rec of this.functions.values()) rec.paused = this.judge(policy, rec);
         const r = await this.push(rel.manifest, policy, this.running_(), null);
         if (!r.ok) throw new Error(`the stored release didn't start again (${r.code}): ${r.reason}`);
-        this.company = { epoch: rel.manifest.epoch ?? 0, version: rel.manifest.version, manifest: rel.manifest, policy, signers: rel.signers };
+        this.company = { epoch: rel.manifest.epoch ?? 0, version: rel.manifest.version, manifest: rel.manifest, policy, signers: rel.signers, busy: rel.doc.busy ?? null, core: rel.doc.core ?? [] };
         this.releaseEnv = s.release;
       }
       this.restored = { ok: true, fresh: false, release: this.company?.version ?? null, functions: this.functions.size, people: this.people.size, keys: this.llp.kv.size };
@@ -661,7 +703,86 @@ export class FlowHost {
     await this.flush();
   }
   // Writes to the app's state (typing, actions, capabilities) are saved soon after they happen.
-  watchKv() { if (this.storage) this.llp.kv.onChange = () => this.persistSoon(); }
+  watchKv() { this.llp.kv.onChange = () => { this.persistSoon(); if (this.quietWaiters.length) this.checkQuiet(); }; }
+
+  // ---------- A2: busy, the installer's hold, and what is this? ----------
+
+  // The app is busy while the running release's busy key holds a truthy value (the company's own code
+  // sets it during a transaction, such as a checkout) or the embedder has called setBusy(true).
+  isBusy() { const k = this.company?.busy; return this.busyManual || (!!k && !!this.llp.kv.get(k) && this.llp.kv.get(k) !== "0"); }
+  setBusy(on) { this.busyManual = !!on; this.checkQuiet(); }
+  checkQuiet() { if (this.isBusy()) return; const w = this.quietWaiters.splice(0); for (const f of w) f(); }
+  whenQuiet(deadline) {
+    if (!this.isBusy() || Date.now() >= deadline) return Promise.resolve();
+    return new Promise((ok) => {
+      const t = setTimeout(() => { this.quietWaiters = this.quietWaiters.filter((f) => f !== done); ok(); }, deadline - Date.now());
+      const done = () => { clearTimeout(t); ok(); };
+      this.quietWaiters.push(done);
+    });
+  }
+  // Runs fn in turn once the app isn't busy (or busyMaxMs has passed, or urgent). Waiting happens
+  // outside the queue, so saving and the person's own actions carry on meanwhile.
+  async whenQuietThen(urgent, fn) {
+    const deadline = Date.now() + this.opts.busyMaxMs;
+    for (;;) {
+      if (!urgent) await this.whenQuiet(deadline);
+      const r = await this.serial(async () => (urgent || !this.isBusy() || Date.now() >= deadline ? { v: await fn() } : null));
+      if (r) return r.v;
+    }
+  }
+
+  // The installer's local hold switch (whoever set the device up and answers for it, such as a store's
+  // IT team). While it is on, releases, sets and new functions are kept, not applied; undo and remove
+  // still work. Turning it off applies what was kept. It can't add or remove any trust.
+  setHold(on, { by = "the installer", fetchBlob = null, drop = false } = {}) {
+    return this.serial(async () => {
+      if (on) {
+        if (!this.hold) { this.hold = { by, at: this.opts.now() }; this.record({ kind: "hold", on: true, by }); }
+        await this.saveNow();
+        return { ok: true, hold: this.hold };
+      }
+      if (!this.hold) return { ok: true, hold: null };
+      const was = this.hold; this.hold = null;
+      this.record({ kind: "hold", on: false, by: was.by, dropped: drop });
+      const out = { ok: true, hold: null, release: null, sets: [] };
+      const held = this.heldRelease; this.heldRelease = null;
+      if (held && !drop) out.release = await this.applyNow(held.env, fetchBlob ?? held.fetchBlob);
+      else if (!out.release && this.company) for (const kid of this.sets.keys()) out.sets.push(...await this.reconcile(kid, fetchBlob));
+      await this.saveNow();
+      return out;
+    });
+  }
+
+  // What one part of the screen is and under whose name it runs, in plain words.
+  inspectSlot(slot) {
+    const c = this.company;
+    if (!c) return null;
+    const short = (kid) => (kid ? kid.slice(7, 15) : "?");
+    const rec = this.functions.get(slot);
+    if (!rec) {
+      if (!(slot in (c.manifest.layers ?? {}))) return null;
+      const caps = c.manifest.caps?.[slot] ?? [];
+      return { slot, kind: "company", title: "The company's app", sentence: `Release ${c.version}, signed by the company (key ${c.signers.map(short).join(", ")}).`,
+        reads: "its own data", uses: caps.length ? caps.join(", ") : "nothing outside the app", history: `${this.ledger.filter((e) => e.kind === "release").length} releases recorded on this device.`, person: null };
+    }
+    const { fn, history, paused, origin } = rec, who = this.who(fn.owner).name ?? `person ${short(fn.owner)}`;
+    const via = fn.grant ? `, through ${who}'s grant to an AI agent (key ${short(fn.signer)})` : "";
+    const state = paused ? `Paused: ${paused.reason}.` : "Running.";
+    return { slot, kind: "function", title: fn.intent ?? fn.id, sentence: `Added by ${who}${via}. Version ${history.length}, for ${origin === "mine" ? "all of their devices" : "this device only"}. ${state}`,
+      reads: fn.reads.length ? fn.reads.join(", ") : "only its own data", uses: fn.caps.length ? fn.caps.join(", ") : "nothing that leaves the device", history: `${this.ledger.filter((e) => e.slot === slot).length} changes recorded on this device.`, person: this.who(fn.owner) };
+  }
+
+  // "My changes": everything one person changed on this device, with one plain sentence each.
+  myChanges(kid) {
+    const set = this.sets.get(kid);
+    const items = [...this.functions].filter(([, r]) => r.fn.owner === kid).map(([slot, r]) => {
+      const where = r.origin === "mine" ? "on this device and set to follow you to your other devices" : "on this device only";
+      const sentence = r.paused ? `Paused ${where}: ${r.paused.reason}.` : `Running ${where}. Version ${r.history.length}${r.history.length > 1 ? "; undo goes back to version " + (r.history.length - 1) : ""}.`;
+      return { slot, title: r.fn.intent ?? r.fn.id, sentence, state: r.paused ? "paused" : "running", versions: r.history.length, scope: r.origin === "mine" ? "my devices" : "this device", agent: !!r.fn.grant };
+    });
+    const sync = set ? `Your devices list, version ${set.seq}, reached this device at ${new Date(set.at).toLocaleString()}.${this.hold ? " Changes are on hold here." : ""}` : `Nothing here is set to follow you to other devices.${this.hold ? " Changes are on hold here." : ""}`;
+    return { person: this.who(kid), items, sync };
+  }
 
   get kv() { return this.llp.kv; }
   get version() { return this.company?.version ?? 0; }
