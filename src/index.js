@@ -11,3 +11,5 @@ export { asText } from "./present/text.js";
 export { asSpeech } from "./present/speech.js";
 export { asTools } from "./present/tools.js";
 export { SPEC_VERSION, CONFORMS } from "./conformance.js";
+export { memoryStorage, indexedDbStorage, STATE_FILE } from "./storage.js";
+export { SET, verifySet, sealSet, publishSet, followPerson, relayBlobs } from "./sync.js";

@@ -15,6 +15,7 @@ export const CODES = Object.freeze([
   "needs_consent",  // allowed by the direction, but the person hasn't agreed to this data leaving the device
   "bad_version",    // a release whose version or epoch is unusable
   "layer_failed",   // the code failed its health check on real state; nothing changed
+  "storage",        // (B2) the device's stored state is unreadable or doesn't check out; the host won't start on it
 ]);
 
 export class FlowError extends Error {

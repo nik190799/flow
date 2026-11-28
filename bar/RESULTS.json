@@ -131,7 +131,7 @@
    "line": 1,
    "subject": "FLOW today",
    "verdict": "pass",
-   "detail": "In Chromium a signed release swapped the running code in 14.1 ms while the person was mid-word. Field reads \"Buy milk today\", focus kept, tasks kept, scroll kept, in this run and in 8 of 8 more. The page is now drawn by FLOW's own presenter, which patches the page in place and reads typed text from the host, so the app author does nothing to get this. (With that host fix switched off, text was lost in 6 of 10 runs.)",
+   "detail": "In Chromium a signed release swapped the running code in 10.1 ms while the person was mid-word. Field reads \"Buy milk today\", focus kept, tasks kept, scroll kept, in this run and in 8 of 8 more. The page is now drawn by FLOW's own presenter, which patches the page in place and reads typed text from the host, so the app author does nothing to get this. (With that host fix switched off, text was lost in 6 of 10 runs.)",
    "checks": [
     {
      "name": "change appears without a reload",
@@ -163,7 +163,7 @@
    "line": 2,
    "subject": "FLOW today",
    "verdict": "pass",
-   "detail": "The company's release opens a spot called \"panel\" and says what a function there may read and use. Ana's device accepted a function signed by Ana's own key (2.9 ms, company code not restarted); Ben's device, on the same release, shows the plain app, and refuses Ana's function (untrusted). A company update reached both devices and Ana's function kept running. It stays the company's app: a function for a spot the company didn't open is refused (not_open), and when the company closed the spot the function was paused with its data kept, then came back when the spot reopened. Limit: a person's functions live on the device they were installed on; carrying them to the person's other devices is not built.",
+   "detail": "The company's release opens a spot called \"panel\" and says what a function there may read and use. Ana's device accepted a function signed by Ana's own key (3.6 ms, company code not restarted); Ben's device, on the same release, shows the plain app, and refuses Ana's function (untrusted). A company update reached both devices and Ana's function kept running. It stays the company's app: a function for a spot the company didn't open is refused (not_open), and when the company closed the spot the function was paused with its data kept, then came back when the spot reopened. Ana's function also followed her to her laptop through a relay, in 44 ms from publishing, signed only by her (a set signed by Ben was refused: untrusted), and left the laptop when she took it off her devices. Limit: the relay can withhold a set; the device can't know what it wasn't given. Each device keeps its own data for the function.",
    "checks": [
     {
      "name": "the company declares where functions may go",
@@ -191,6 +191,14 @@
     },
     {
      "name": "the same in a real browser, while the person is typing",
+     "ok": true
+    },
+    {
+     "name": "Ana's function follows her to her laptop through a relay that can't sign, and leaves it when she takes it off her devices",
+     "ok": true
+    },
+    {
+     "name": "a set signed by anyone else is refused by the laptop, whatever the relay passes on",
      "ok": true
     }
    ]
@@ -235,7 +243,7 @@
    "line": 4,
    "subject": "FLOW today",
    "verdict": "pass",
-   "detail": "Each accepted change is recorded on the device with the key that signed it, and for a person's or an agent's change, the person who answers for it by name. Undo works three ways: the company undid a release in the open app in 1.8 ms; a crashing release was reverted on its own; and the person undid their own update on the device in 1 ms, getting back both the old code and the old data although the update had rewritten the data's format. An agent could install a function only with a grant from Ana (alone: untrusted); when its code failed it was paused and Ana removed it; after ten minutes the grant was dead (expired). Limits: the company's keys are shown as key ids, not names; the record lives in memory and is not yet written to disk.",
+   "detail": "Each accepted change is recorded on the device with the key that signed it, and for a person's or an agent's change, the person who answers for it by name. Undo works three ways: the company undid a release in the open app in 1.5 ms; a crashing release was reverted on its own; and the person undid their own update on the device in 1.3 ms, getting back both the old code and the old data although the update had rewritten the data's format. An agent could install a function only with a grant from Ana (alone: untrusted); when its code failed it was paused and Ana removed it; after ten minutes the grant was dead (expired). The record is now kept across a restart: after one, the device still had every entry plus \"restart\", and the person's undo still worked; a browser tab closed and opened again with no network came back with the record, the function, its data and the half-typed text (IndexedDB). Limit: the company's keys are shown as key ids, not names.",
    "checks": [
     {
      "name": "every accepted change is recorded with the key that signed it",
@@ -271,6 +279,14 @@
     },
     {
      "name": "after the grant's time limit the agent can change nothing",
+     "ok": true
+    },
+    {
+     "name": "the record, the functions and their undo survive a restart of the device",
+     "ok": true
+    },
+    {
+     "name": "the same in a real browser tab closed and opened again with no network: record, function, data and half-typed text all back",
      "ok": true
     }
    ]
